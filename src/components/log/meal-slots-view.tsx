@@ -47,7 +47,17 @@ export function MealSlotsView() {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
   }, []);
 
-  const todayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(activeDate).toArray(), [activeDate]);
+  const dateDirection = useLoggerStore((s) => s.dateDirection);
+  // Tag results with their date: while a new day loads, the previous result is still returned,
+  // and the slide animation should only start once the new day's entries have arrived.
+  const dayQuery = useLiveQuery(
+    async () => ({ date: activeDate, logs: await db.foodLogs.where('date').equals(activeDate).toArray() }),
+    [activeDate]
+  );
+  const todayLogs = dayQuery?.logs;
+  const shownDate = dayQuery?.date;
+  const daySlideClass =
+    dateDirection === 'forward' ? 'mf-day-in-right' : dateDirection === 'backward' ? 'mf-day-in-left' : '';
   const yesterdayDate = offsetIsoDate(activeDate, -1);
   const yesterdayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(yesterdayDate).toArray(), [yesterdayDate]);
 
@@ -208,7 +218,7 @@ export function MealSlotsView() {
   const showToolbarActions = !isSelectMode && (sortedLogs.length > 0 || diaryViewMode === 'meals');
 
   return (
-    <div className="space-y-3 animate-card-enter">
+    <div className="space-y-3">
 
       <section aria-labelledby="food-log-entries-heading" className="space-y-3">
         <div data-no-day-swipe className="flex items-center gap-2 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
@@ -287,6 +297,7 @@ export function MealSlotsView() {
           </div>
         </div>
 
+        <div key={shownDate ?? 'loading'} className={`space-y-3 ${daySlideClass}`}>
         {todayLogs === undefined ? (
           <FoodRowSkeleton count={3} />
         ) : diaryViewMode === 'timeline' ? (
@@ -411,6 +422,8 @@ export function MealSlotsView() {
             }
           />
         )}
+
+        </div>
 
         {isSelectMode && activeSelectedEntries.length > 0 && (
           <div

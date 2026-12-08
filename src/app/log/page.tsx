@@ -8,7 +8,7 @@ import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import { runViewTransition, triggerHaptic } from '@/lib/motion';
+import { triggerHaptic } from '@/lib/motion';
 import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
 import { MfLogWeekSummary } from '@/components/log/mf-log-header';
 
@@ -46,7 +46,6 @@ function formatDisplayDate(iso: string): { label: string; isToday: boolean } {
 
 export default function LogPage() {
   const activeDate = useLoggerStore((s) => s.activeDate);
-  const dateDirection = useLoggerStore((s) => s.dateDirection);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
   const touchStartX = useRef<number | null>(null);
   const touchStartY = useRef(0);
@@ -55,28 +54,20 @@ export default function LogPage() {
 
   const handlePrevDay = () => {
     triggerHaptic(8);
-    runViewTransition(() => setActiveDate(offsetIsoDate(activeDate, -1)), {
-      direction: 'backward',
-    });
+    setActiveDate(offsetIsoDate(activeDate, -1));
   };
   const handleNextDay = () => {
     triggerHaptic(8);
-    runViewTransition(() => setActiveDate(offsetIsoDate(activeDate, 1)), {
-      direction: 'forward',
-    });
+    setActiveDate(offsetIsoDate(activeDate, 1));
   };
   const handleToday = () => {
     triggerHaptic(8);
     const today = getTodayIsoDate();
-    runViewTransition(() => setActiveDate(today), {
-      direction: today > activeDate ? 'forward' : today < activeDate ? 'backward' : null,
-    });
+    setActiveDate(today);
   };
   const handleSelectDate = (iso: string) => {
     triggerHaptic(8);
-    runViewTransition(() => setActiveDate(iso), {
-      direction: iso > activeDate ? 'forward' : iso < activeDate ? 'backward' : null,
-    });
+    setActiveDate(iso);
   };
 
   // Swipe anywhere on the page to change day, like MacroFactor. Only clearly sideways
@@ -103,12 +94,6 @@ export default function LogPage() {
     else handleNextDay();
   };
 
-  const dateSlideClass =
-    dateDirection === 'forward'
-      ? 'slide-enter-right'
-      : dateDirection === 'backward'
-        ? 'slide-enter-left'
-        : '';
 
   const titleText = isToday ? 'Today' : label.split(', ').slice(1).join(', ') || label;
   const roundBtn = 'touch-target w-12 h-12 rounded-full flex items-center justify-center bg-surface-sub text-foreground shrink-0';
@@ -151,11 +136,7 @@ export default function LogPage() {
           </div>
         </StaggerItem>
 
-        <StaggerItem
-          key={`log-date-${activeDate}`}
-          style={{ viewTransitionName: 'date-stage' }}
-          className={dateSlideClass}
-        >
+        <StaggerItem>
           <MealSlotsView />
         </StaggerItem>
       </PageStagger>

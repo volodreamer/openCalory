@@ -30,7 +30,7 @@ import {
 } from '@/components/log/diary-entries-view';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
-import { SPRING_EXPRESSIVE, isTestEnvironment, runViewTransition, triggerHaptic } from '@/lib/motion';
+import { SPRING_EXPRESSIVE, isTestEnvironment, triggerHaptic } from '@/lib/motion';
 import type { FoodLogEntry, UserGoals } from '@/types/nutrition';
 import { ChevronLeft, ChevronRight, Plus, RotateCcw, SlidersHorizontal, Sparkles, TrendingUp, X } from 'lucide-react';
 
@@ -88,7 +88,6 @@ function computeRollingWeeklySummary(logs: FoodLogEntry[], goals: UserGoals) {
 
 export default function HomePage() {
   const activeDate = useLoggerStore((s) => s.activeDate);
-  const dateDirection = useLoggerStore((s) => s.dateDirection);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
   const openSheet = useLoggerStore((s) => s.openSheet);
   const openOnboarding = useLoggerStore((s) => s.openOnboarding);
@@ -249,16 +248,15 @@ export default function HomePage() {
     }
   };
 
-  const navigateDate = (iso: string, direction?: 'forward' | 'backward' | null) => {
+  // Change day in place (no page-snapshot transition), like MacroFactor's dashboard.
+  // The direction argument is kept for call sites; the store derives direction itself.
+  const navigateDate = (iso: string, _direction?: 'forward' | 'backward' | null) => {
+    void _direction;
     triggerHaptic(8);
-    runViewTransition(() => setActiveDate(iso), {
-      direction: direction ?? (iso > activeDate ? 'forward' : iso < activeDate ? 'backward' : null),
-    });
+    setActiveDate(iso);
   };
 
   const dateInfo = formatUpperHeaderDate(activeDate);
-  const dateSlideClass =
-    dateDirection === 'forward' ? 'slide-enter-right' : dateDirection === 'backward' ? 'slide-enter-left' : '';
 
   const toUnit = (kg: number) => (weightUnit === 'lb' ? kgToLb(kg) : kg);
   const inWeek = (iso: string) => iso >= weekStartDate && iso <= activeDate;
@@ -347,7 +345,7 @@ export default function HomePage() {
               <SettingsHeaderLink className="!w-12 !h-12" />
             </header>
 
-            <div key={`hero-${activeDate}`} className={dateSlideClass}>
+            <div>
               <WeeklyNutritionHero summary={summary} weeklyDays={calendarWeekDays} energyDays={energyDays} onSelectDate={(iso) => navigateDate(iso)} />
             </div>
           </div>
@@ -400,7 +398,7 @@ export default function HomePage() {
           )}
         </AnimatePresence>
 
-        <div style={{ viewTransitionName: 'date-stage' }} className="flex flex-col gap-8">
+        <div className="flex flex-col gap-8">
           <section aria-labelledby="insights-heading" className="space-y-3">
             <MfSectionHeader id="insights-heading" title="Insights & Analytics" href="/trends" />
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
