@@ -110,7 +110,7 @@ export function MfLogCalendar({ activeDate, onSelectDate }: { activeDate: string
                   }}
                 >
                   {isFirst && (
-                    <span className="absolute left-1/2 -translate-x-1/2 -top-[0.7rem] z-10 px-2.5 py-0.5 rounded-full border border-[#555] bg-[#1f1f1f] text-[0.8125rem] text-foreground whitespace-nowrap">
+                    <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 z-10 px-2 py-[3px] rounded-full border border-[#555] bg-[#1f1f1f] text-[0.6875rem] leading-none text-foreground whitespace-nowrap">
                       {monthTag(iso)}
                     </span>
                   )}
