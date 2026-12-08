@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { AnimatePresence } from "motion/react";
 import { Lock, ShieldCheck, X } from "lucide-react";
 import { BottomNav } from "./bottom-nav";
+import { ClassicBottomNav } from "@/components/classic/classic-bottom-nav";
+import { useUiStyle } from "@/lib/ui-style";
 import { DesktopSidebar } from "./desktop-sidebar";
 import { QuickActionDock, QuickActionType } from "./quick-action-dock";
 import { UndoToast } from "./undo-toast";
@@ -107,6 +109,7 @@ function SyncAuthModal() {
 }
 
 export function AppShell({ children, onQuickAction }: AppShellProps) {
+  const [uiStyle] = useUiStyle();
   const [isDockOpen, setIsDockOpen] = useState(false);
   const [initialSyncDone, setInitialSyncDone] = useState(false);
   const pathname = usePathname() ?? "/";
@@ -227,7 +230,11 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
 
         <UndoToast />
         <CommandPalette />
-        <BottomNav onOpenQuickActions={openQuickActions} onDirectAction={handleAction} />
+        {uiStyle === "classic" ? (
+          <ClassicBottomNav onOpenQuickActions={openQuickActions} onDirectAction={handleAction} />
+        ) : (
+          <BottomNav onOpenQuickActions={openQuickActions} onDirectAction={handleAction} />
+        )}
         <QuickActionDock open={isDockOpen} onAction={handleAction} onClose={() => setIsDockOpen(false)} />
         <QuickAddDrawer open={activeSheet === "quick-add"} date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />
         <FoodSearchDrawer open={activeSheet === "search"} date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />

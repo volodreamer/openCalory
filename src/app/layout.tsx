@@ -10,6 +10,8 @@ import { MotionRoot } from "@/components/motion/motion-primitives";
 import { RouteDirectionProvider } from "@/components/motion/route-direction-context";
 import { Analytics } from "@vercel/analytics/next";
 import { SpeedInsights } from "@vercel/speed-insights/next";
+import { UI_STYLE_BOOT_SCRIPT } from "@/lib/ui-style-shared";
+import { UiStyleSync } from "@/components/theme/ui-style-sync";
 import "./globals.css";
 import "./macrofactor-theme.css";
 
@@ -79,10 +81,15 @@ export default function RootLayout({
     <html
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${archivo.variable} dark h-full antialiased`}
+      data-ui="mf"
       suppressHydrationWarning
     >
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: UI_STYLE_BOOT_SCRIPT }} />
+      </head>
       <body className="min-h-full flex flex-col bg-background text-foreground font-sans">
         <ThemeProvider defaultTheme="dark">
+          <UiStyleSync />
           <RuntimeConfigProvider serverLocalOnly={serverLocalOnly}>
             <MotionRoot>
               <RouteDirectionProvider>
