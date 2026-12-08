@@ -44,6 +44,6 @@ USER nextjs
 
 EXPOSE 3000
 
-VOLUME ["/app/data"]
+# VOLUME removed: Railway mounts a volume at /app/data instead
 
 CMD ["node", "server.js"]
