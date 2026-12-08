@@ -128,7 +128,7 @@ function applyThemeClass(resolved: ResolvedTheme, animate = false) {
   root.classList.add(resolved);
 
   // Sync iOS Safari status-bar / bottom-bar tint with the active in-app theme
-  const themeColor = resolved === "light" ? "#f2f4f8" : "#1e2229";
+  const themeColor = resolved === "light" ? "#f2f4f8" : "#141414";
   const existing = document.querySelectorAll('meta[name="theme-color"]');
   if (existing.length > 0) {
     existing.forEach((meta) => {

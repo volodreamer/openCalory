@@ -1,0 +1,178 @@
+/*
+ * MacroFactor-style skin (dark mode).
+ * Kept in its own file so upstream openCalory updates merge cleanly:
+ * it only overrides design tokens and a few surface classes from globals.css.
+ */
+
+:root:not(.light) {
+  --background: #141414;
+  --foreground: #ffffff;
+  --card: #1f1f1f;
+  --card-foreground: #ffffff;
+  --popover: #262626;
+  --popover-foreground: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #000000;
+  --secondary: #262626;
+  --muted: #262626;
+  --muted-foreground: #a3a3a3;
+  --accent: #2c2c2c;
+  --border: #2a2a2a;
+  --border-hairline: #333333;
+  --input: #333333;
+  --ring: rgba(255, 255, 255, 0.6);
+  --radius: 0.5rem;
+  --radius-outer: 1rem;
+  --radius-card: 0.875rem;
+  --radius-inner: 0.5rem;
+
+  --surface-canvas: #141414;
+  --surface-card: #1f1f1f;
+  --surface-sub: #333333;
+  --surface-elevated: #232323;
+  --border-subtle: #2a2a2a;
+  --border-focus: #4a4a4a;
+  --mf-divider: #373737;
+  --mf-hero-band: #1f1f1f;
+
+  /* Flat surfaces: switch off the liquid-glass material */
+  --glass-edge-light: #2a2a2a;
+  --glass-edge-dark: #2a2a2a;
+  --glass-rim-top: #2a2a2a;
+  --glass-rim-strong: #3a3a3a;
+  --glass-rim-bottom: #2a2a2a;
+  --glass-focus-edge: rgba(255, 255, 255, 0.55);
+  --glass-focus-glow: transparent;
+  --glass-sheen: none;
+  --glass-sheen-strong: none;
+  --glass-pill-gradient: none;
+  --glass-primary-gradient: linear-gradient(#ffffff, #ffffff);
+  --glass-input-well: none;
+  --shadow-glass-card: none;
+  --shadow-glass-pill: none;
+  --shadow-glass-well: none;
+  --shadow-glass-primary: none;
+  --shadow-glass-primary-hover: none;
+  --shadow-glass-pill-hover: none;
+  --shadow-glass-card-hover: none;
+  --shadow-glass-card-interactive-hover: none;
+  --shadow-ambient: 0 -1px 0 #2a2a2a;
+  --shadow-floating: 0 24px 60px -16px rgba(0, 0, 0, 0.8);
+  --canvas-ambient: none;
+  --canvas-ambient-secondary: none;
+
+  --canvas: #141414;
+  --tile: #1f1f1f;
+  --tile-sub: #333333;
+
+  /* MacroFactor nutrient palette */
+  --calorie: #649eff;
+  --protein: #ff8059;
+  --fat: #ffcf67;
+  --carbs: #57bc82;
+  --macro-calories: #649eff;
+  --macro-protein: #ff8059;
+  --macro-fat: #ffcf67;
+  --macro-carbs: #57bc82;
+  --mf-weight: #a78bfa;
+  --mf-expenditure: #ff8059;
+  --mf-weigh-in: #5cba85;
+
+  --scrollbar-track: #141414;
+  --scrollbar-thumb: #3a3a3a;
+}
+
+:root:not(.light) .bg-card,
+:root:not(.light) .bg-surface-card {
+  border-color: transparent;
+}
+
+:root:not(.light) .liquid-input-well,
+:root:not(.light) .surface-floating-bar {
+  background-color: #262626;
+  border-color: transparent;
+}
+
+:root:not(.light) .surface-glass-pill,
+:root:not(.light) .liquid-pill-glass {
+  background-color: #333333;
+  border-color: transparent;
+}
+
+:root:not(.light) .liquid-glass-active-pill {
+  background-image: none;
+  box-shadow: none;
+}
+
+/* Flat cards don't lift on hover */
+@media (hover: hover) {
+  :root:not(.light) .liquid-pill-glass:hover:not(:disabled),
+  :root:not(.light) .liquid-pill-primary:hover:not(:disabled) {
+    transform: none;
+    filter: none;
+  }
+}
+
+/* ---- MacroFactor dashboard pieces ---- */
+
+.mf-display {
+  font-family: var(--font-archivo), var(--font-sans);
+  font-variation-settings: "wdth" 125;
+  font-weight: 800;
+  letter-spacing: 0.01em;
+  text-transform: uppercase;
+}
+
+.mf-section-title {
+  font-size: 1.375rem;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.mf-see-all {
+  font-size: 1.0625rem;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-thickness: 1.5px;
+}
+
+.mf-card {
+  background-color: var(--card);
+  border-radius: 0.875rem;
+}
+
+.mf-card-title {
+  font-size: 1.1875rem;
+  line-height: 1.25;
+  font-weight: 600;
+}
+
+.mf-card-subtitle {
+  font-size: 0.9375rem;
+  color: var(--muted-foreground);
+}
+
+.mf-card-value {
+  font-size: 1.3125rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mf-divider {
+  border-top: 1px solid var(--mf-divider);
+}
+
+.mf-hero-band {
+  background-color: var(--mf-hero-band);
+}
+
+/* Day change on Food Log: one short sideways slide, like MacroFactor's pager. */
+@keyframes mf-day-from-right { from { opacity: 0; transform: translateX(28px); } to { opacity: 1; transform: none; } }
+@keyframes mf-day-from-left { from { opacity: 0; transform: translateX(-28px); } to { opacity: 1; transform: none; } }
+.mf-day-in-right { animation: mf-day-from-right 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.mf-day-in-left { animation: mf-day-from-left 200ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@media (prefers-reduced-motion: reduce) {
+  .mf-day-in-right, .mf-day-in-left { animation: none; }
+}

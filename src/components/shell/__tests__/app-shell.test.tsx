@@ -183,7 +183,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('renders Dashboard, Food Log, Trends, Recipes in bottom nav and Log Weigh-In in quick actions dock', () => {
+  it('renders Dashboard, Food Log, Strategy, More in bottom nav and Log Weigh-In in quick actions dock', () => {
     const handleQuickAction = vi.fn();
     render(
       <AppShell onQuickAction={handleQuickAction}>
@@ -194,12 +194,12 @@ describe('AppShell', () => {
     const nav = screen.getByTestId('bottom-nav');
     expect(nav).toHaveTextContent(/dashboard/i);
     expect(nav).toHaveTextContent(/food log/i);
-    expect(nav).toHaveTextContent(/trends/i);
-    expect(nav).toHaveTextContent(/recipes/i);
+    expect(nav).toHaveTextContent(/strategy/i);
+    expect(nav).toHaveTextContent(/more/i);
     expect(nav).not.toHaveTextContent(/settings/i);
 
-    expect(screen.getByRole('link', { name: /trends/i })).toHaveAttribute('href', '/trends');
-    expect(screen.getByRole('link', { name: /recipes/i })).toHaveAttribute('href', '/recipes');
+    expect(screen.getByRole('link', { name: /strategy/i })).toHaveAttribute('href', '/trends');
+    expect(screen.getByRole('link', { name: /^more$/i })).toHaveAttribute('href', '/more');
 
     fireEvent.click(screen.getByRole('button', { name: /open quick actions/i }));
     const weighInBtn = screen.getByRole('button', { name: /log weigh-in/i });
@@ -325,7 +325,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('hides Quick Search Strip on /trends and marks Trends nav tab active', () => {
+  it('hides Quick Search Strip on /trends and marks Strategy (Trends) nav tab active', () => {
     mockUsePathname.mockReturnValue('/trends');
 
     render(<TrendsPage />);
@@ -333,14 +333,14 @@ describe('AppShell', () => {
     expect(screen.getByRole('heading', { name: /^trends$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /search for a food/i })).not.toBeInTheDocument();
 
-    const trendsLink = screen.getByRole('link', { name: /trends/i });
+    const trendsLink = screen.getByRole('link', { name: /strategy/i });
     expect(trendsLink).toHaveAttribute('aria-current', 'page');
 
     const settingsLink = screen.getByRole('link', { name: /^settings$/i });
     expect(settingsLink).toHaveAttribute('href', '/settings');
   });
 
-  it('renders top-right Settings link (/settings) on /, /log, and /recipes headers and keeps Quick Search Strip only on / and /log', () => {
+  it('renders top-right Settings link on / and /recipes (Food Log settings on /log) headers and keeps Quick Search Strip only on / and /log', () => {
     const pages = [
       { name: 'Dashboard', node: <HomePage />, path: '/', hasSearchStrip: true },
       { name: 'Food Log', node: <LogPage />, path: '/log', hasSearchStrip: true },
@@ -350,8 +350,13 @@ describe('AppShell', () => {
     for (const page of pages) {
       mockUsePathname.mockReturnValue(page.path);
       const { unmount } = render(page.node);
-      const settingsLink = screen.getByRole('link', { name: /^settings$/i });
-      expect(settingsLink).toHaveAttribute('href', '/settings');
+      if (page.path === '/log') {
+        // Food Log has MacroFactor-style header buttons; its sliders open Food Log settings.
+        expect(screen.getByRole('link', { name: /food log settings/i })).toHaveAttribute('href', '/log/settings');
+      } else {
+        const settingsLink = screen.getByRole('link', { name: /^settings$/i });
+        expect(settingsLink).toHaveAttribute('href', '/settings');
+      }
 
       const searchStripBtn = screen.queryByRole('button', { name: /search for a food/i });
       if (page.hasSearchStrip) {

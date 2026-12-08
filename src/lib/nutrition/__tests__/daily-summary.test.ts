@@ -565,11 +565,11 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
 
       // Header & MacroFactor Pics 1-4 dashboard checks
       expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
-      expect(screen.getByText('openCalory')).toBeInTheDocument();
+      expect(screen.getByText('Weekly Nutrition')).toBeInTheDocument();
       expect(screen.getByText('Daily Nutrition')).toBeInTheDocument();
       expect(screen.getByText('Food Logging')).toBeInTheDocument();
-      expect(screen.getByText('7-Day Pace')).toBeInTheDocument();
-      expect(screen.getByText('7D Bank')).toBeInTheDocument();
+      expect(screen.getByText('Weigh-In')).toBeInTheDocument();
+      expect(screen.getByText('Insights & Analytics')).toBeInTheDocument();
       expect(screen.getByText('Logged Entries')).toBeInTheDocument();
 
       expect(screen.queryByText('Breakfast')).not.toBeInTheDocument();

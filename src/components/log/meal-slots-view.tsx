@@ -5,35 +5,32 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { getTodayIsoDate, useLoggerStore } from '@/stores/logger-store';
 import { copyLogsFromDate, foodLogEntriesToRecipeIngredients, offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { CopyFromDateDrawer } from './copy-from-date-drawer';
 import {
   DiaryEntriesView,
   DiaryLogEntryRow,
-  DiaryViewToggle,
   EmptyDiaryPlateIcon,
   cloneEntrySnapshot,
   useDiaryViewMode,
 } from './diary-entries-view';
+import { MfEntryCard, MfHourlyTimeline } from './mf-hourly-timeline';
+import { MfBottomSheet, MfLogMoreSheet } from './mf-log-more-sheet';
+import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
+import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
+import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
+import { useLogUiStore } from '@/stores/log-ui-store';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import { triggerHaptic } from '@/lib/motion';
 import type { CustomRecipe, CustomRecipeIngredient, FoodLogEntry, UserGoals } from '@/types/nutrition';
-import { Plus, RotateCcw, Trash2, Check, CopyPlus, Calendar, ChefHat, CheckSquare, X } from 'lucide-react';
+
+const OVERVIEW_FALLBACK_GOALS: UserGoals = {
+  id: 'active', dailyCalories: 2000, proteinG: 150, carbsG: 200, fatG: 65, fiberG: 30,
+  micronutrientTargets: { ...DEFAULT_RDA_MICROS }, mealSlots: [], updatedAt: 0,
+};
+import { Plus, RotateCcw, Trash2, Check, CopyPlus, Calendar, ChefHat, X } from 'lucide-react';
 
 const nowMs = () => Date.now();
-
-const FALLBACK_GOALS: UserGoals = {
-  id: 'active',
-  dailyCalories: 2000,
-  proteinG: 150,
-  carbsG: 200,
-  fatG: 65,
-  fiberG: 30,
-  micronutrientTargets: { ...DEFAULT_RDA_MICROS },
-  mealSlots: [],
-  updatedAt: 0,
-};
 
 export function MealSlotsView() {
   const activeDate = useLoggerStore((s) => s.activeDate);
@@ -49,6 +46,9 @@ export function MealSlotsView() {
     date: activeDate, active: false, ids: [],
   });
   const [isCopyToDateOpen, setIsCopyToDateOpen] = useState(false);
+  const [isOverviewOpen, setIsOverviewOpen] = useState(false);
+  const logPrefs = useLogUiStore((s) => s.prefs);
+  const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
   const [copyTargetDate, setCopyTargetDate] = useState(() => offsetIsoDate(activeDate, 1));
   const [recipeSeedIngredients, setRecipeSeedIngredients] = useState<CustomRecipeIngredient[] | null>(null);
   const [isPreparingRecipe, setIsPreparingRecipe] = useState(false);
@@ -59,26 +59,28 @@ export function MealSlotsView() {
     if (feedbackTimerRef.current) clearTimeout(feedbackTimerRef.current);
   }, []);
 
-  const todayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(activeDate).toArray(), [activeDate]);
+  const dateDirection = useLoggerStore((s) => s.dateDirection);
+  // Tag results with their date: while a new day loads, the previous result is still returned,
+  // and the slide animation should only start once the new day's entries have arrived.
+  const dayQuery = useLiveQuery(
+    async () => ({ date: activeDate, logs: await db.foodLogs.where('date').equals(activeDate).toArray() }),
+    [activeDate]
+  );
+  const todayLogs = dayQuery?.logs;
+  const shownDate = dayQuery?.date;
+  const daySlideClass =
+    dateDirection === 'forward' ? 'mf-day-in-right' : dateDirection === 'backward' ? 'mf-day-in-left' : '';
   const yesterdayDate = offsetIsoDate(activeDate, -1);
   const yesterdayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(yesterdayDate).toArray(), [yesterdayDate]);
-  const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
 
-  const activeGoals = useMemo(() => resolveGoalsForDate(userGoals ?? FALLBACK_GOALS, activeDate), [userGoals, activeDate]);
   const logs = useMemo(() => todayLogs ?? [], [todayLogs]);
   const sortedLogs = useMemo(() => [...logs].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)), [logs]);
   const yesterdayEntries = yesterdayLogs ?? [];
+  const daySummary = useMemo(
+    () => aggregateDailySummary(logs, resolveGoalsForDate(userGoals ?? OVERVIEW_FALLBACK_GOALS, activeDate)),
+    [logs, userGoals, activeDate]
+  );
 
-  let totalCalories = 0, totalProtein = 0, totalCarbs = 0, totalFat = 0, totalFiber = 0;
-  for (const entry of logs) {
-    if (!entry.nutritionSnapshot) continue;
-    totalCalories += Number(entry.nutritionSnapshot.calories) || 0;
-    totalProtein += Number(entry.nutritionSnapshot.protein) || 0;
-    totalCarbs += Number(entry.nutritionSnapshot.carbs) || 0;
-    totalFat += Number(entry.nutritionSnapshot.fat) || 0;
-    totalFiber += Number(entry.nutritionSnapshot.fiber) || 0;
-  }
-  const remainingCal = Math.round(activeGoals.dailyCalories - totalCalories);
 
   const isSelectMode = selectionState.date === activeDate && selectionState.active;
   const selectedIdSet = useMemo(
@@ -146,6 +148,37 @@ export function MealSlotsView() {
       const allChecked = sortedLogs.length > 0 && sortedLogs.every((e) => cur.includes(e.id));
       return { date: activeDate, active: true, ids: allChecked ? [] : sortedLogs.map((e) => e.id) };
     });
+  };
+
+  const handleSelectAllEntries = () => {
+    triggerHaptic(6);
+    setIsCopyToDateOpen(false);
+    setSelectionState({ date: activeDate, active: true, ids: sortedLogs.map((e) => e.id) });
+  };
+
+  const handleCopyDayTo = () => {
+    const todayIso = getTodayIsoDate();
+    setCopyTargetDate(activeDate < todayIso ? todayIso : offsetIsoDate(activeDate, 1));
+    setSelectionState({ date: activeDate, active: true, ids: sortedLogs.map((e) => e.id) });
+    setIsCopyToDateOpen(true);
+  };
+
+  const handleClearDay = async () => {
+    if (sortedLogs.length === 0) return;
+    const snapshots = sortedLogs.map(cloneEntrySnapshot);
+    try {
+      await db.foodLogs.bulkDelete(snapshots.map((e) => e.id));
+      triggerHaptic(12);
+      setSelectionState({ date: activeDate, active: false, ids: [] });
+      showUndoToast({
+        message: `Cleared ${snapshots.length} ${snapshots.length === 1 ? 'entry' : 'entries'}`,
+        onUndo: async () => {
+          await db.foodLogs.bulkPut(snapshots);
+        },
+      });
+    } catch (err) {
+      console.error('Failed to clear day:', err);
+    }
   };
 
   const handleOpenSaveAsRecipe = async () => {
@@ -228,148 +261,91 @@ export function MealSlotsView() {
     }
   };
 
-  const macroProgressRows = [
-    { label: 'Protein', total: totalProtein, target: activeGoals.proteinG, cls: 'progress-protein', textCls: 'text-[var(--macro-protein)]' },
-    { label: 'Fat', total: totalFat, target: activeGoals.fatG, cls: 'progress-fat', textCls: 'text-[var(--macro-fat)]' },
-    { label: 'Carbs', total: totalCarbs, target: activeGoals.carbsG, cls: 'progress-carbs', textCls: 'text-[var(--macro-carbs)]' },
-  ];
 
-  const showToolbarActions = !isSelectMode && (sortedLogs.length > 0 || diaryViewMode === 'meals');
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start animate-card-enter">
-      <aside
-        aria-label="Daily nutrition totals"
-        className="md:col-span-5 lg:col-span-4 md:sticky md:top-[max(1.5rem,env(safe-area-inset-top))] bg-card border border-border/50 rounded-2xl p-4 sm:p-5 grid grid-cols-1 gap-4"
-      >
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="text-xs text-muted-foreground font-medium">Daily Consumed</span>
-              <div className="text-2xl sm:text-3xl font-bold tabular-nums text-foreground mt-0.5">
-                {Math.round(totalCalories).toLocaleString()}{' '}
-                <span className="text-xs font-normal text-muted-foreground">/ {activeGoals.dailyCalories.toLocaleString()} kcal</span>
-              </div>
-            </div>
-            <span className={`text-xs font-semibold tabular-nums px-2.5 py-1 rounded-full bg-surface-sub shrink-0 ${remainingCal < 0 ? 'text-[var(--neutral-over)]' : 'text-[var(--macro-calories)]'}`}>
-              {remainingCal < 0 ? `+${Math.abs(remainingCal).toLocaleString()} surplus` : `${remainingCal.toLocaleString()} left`}
-            </span>
-          </div>
-          <progress
-            className="macro-progress progress-calories w-full h-2 block"
-            max={Math.max(1, activeGoals.dailyCalories)}
-            value={Math.min(activeGoals.dailyCalories, Math.max(0, Math.round(totalCalories)))}
-            aria-label="Daily calorie progress"
-          />
-        </div>
+    <div className="space-y-3">
 
-        <div className="space-y-3 md:pt-3 md:border-t md:border-border/60">
-          <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5 sm:gap-3.5 md:gap-3">
-            {macroProgressRows.map((m) => (
-              <div key={m.label} className="flex flex-col items-center text-center gap-1.5 min-w-0 md:grid md:grid-cols-[1fr_auto] md:items-baseline md:text-left md:gap-x-2 md:gap-y-1.5">
-                <span className="order-1 text-xs text-muted-foreground font-medium">{m.label}</span>
-                <progress
-                  className={`order-2 md:order-3 md:col-span-2 macro-progress ${m.cls} w-full h-1.5 block`}
-                  max={Math.max(1, m.target)}
-                  value={Math.min(m.target, Math.max(0, Math.round(m.total)))}
-                  aria-label={`${m.label} progress`}
-                />
-                <span className={`order-3 md:order-2 text-[11px] sm:text-xs font-semibold tabular-nums ${m.textCls} whitespace-nowrap md:text-right`}>
-                  {Math.round(m.total)}
-                  <span className="text-[11px] text-muted-foreground font-normal">/{m.target}g</span>
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between pt-2.5 border-t border-border/60 text-xs tabular-nums">
-            <span className="text-muted-foreground">Fiber</span>
-            <span className="font-semibold text-[var(--macro-fiber)]">
-              {Math.round(totalFiber)}g <span className="text-muted-foreground font-normal">/ {activeGoals.fiberG}g</span>
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      <section aria-labelledby="food-log-entries-heading" className="md:col-span-7 lg:col-span-8 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div className="flex items-baseline gap-2">
-            <h2 id="food-log-entries-heading" className="text-base font-bold tracking-tight text-foreground">Logged Entries</h2>
-            {sortedLogs.length > 0 && (
-              <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                {sortedLogs.length} {sortedLogs.length === 1 ? 'item' : 'items'}
-              </span>
-            )}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <section aria-labelledby="food-log-entries-heading" className="space-y-3">
+        <h2 id="food-log-entries-heading" className="sr-only">Logged Entries</h2>
+        {(isSelectMode || copyFeedback) && (
+          <div data-no-day-swipe className="flex flex-wrap items-center gap-2">
             {copyFeedback && (
-              <span className="animate-check-pop text-[11px] text-[var(--macro-carbs)] flex items-center gap-1 font-semibold">
+              <span className="animate-check-pop text-[0.8125rem] text-[var(--macro-carbs)] flex items-center gap-1 font-semibold">
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
                 {copyFeedback}
               </span>
             )}
-            <DiaryViewToggle value={diaryViewMode} onChange={setDiaryViewMode} />
-            {isSelectMode && sortedLogs.length > 0 && (
-              <button type="button" onClick={handleToggleSelectAll} className="touch-target tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub hover:bg-surface-elevated text-xs text-foreground font-medium">
-                <span>{activeSelectedEntries.length === sortedLogs.length ? 'Clear' : 'Select All'}</span>
-              </button>
-            )}
-            {(sortedLogs.length > 0 || isSelectMode) && (
-              <button
-                type="button"
-                onClick={handleToggleSelectMode}
-                aria-pressed={isSelectMode}
-                className={`touch-target tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold ${
-                  isSelectMode ? 'bg-foreground text-background shadow-xs' : 'bg-surface-sub hover:bg-surface-elevated text-foreground'
-                }`}
-              >
-                {isSelectMode ? (
-                  <><X className="w-3.5 h-3.5" aria-hidden="true" /><span>Cancel</span></>
-                ) : (
-                  <><CheckSquare className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" /><span>Select</span></>
-                )}
-              </button>
-            )}
-            {showToolbarActions && (
+            {isSelectMode && (
               <>
-                <button
-                  type="button"
-                  onClick={() => { triggerHaptic(6); setIsCopyDrawerOpen(true); }}
-                  aria-label="Copy From Date"
-                  className="touch-target tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub hover:bg-surface-elevated text-xs text-foreground font-medium"
-                >
-                  <Calendar className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                  <span>Copy From Date</span>
-                </button>
-                {yesterdayEntries.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleCopyYesterday}
-                    aria-label="Copy Yesterday"
-                    className="touch-target tactile-press flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub hover:bg-surface-elevated text-xs text-foreground font-medium"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                    <span>Copy Yesterday</span>
-                    <span className="text-[11px] text-muted-foreground tabular-nums">({yesterdayEntries.length})</span>
+                <span className="text-[0.9375rem] text-muted-foreground mr-auto">Tap entries to select</span>
+                {sortedLogs.length > 0 && (
+                  <button type="button" onClick={handleToggleSelectAll} className="touch-target tactile-press px-3.5 py-1.5 rounded-full bg-surface-sub text-[0.8125rem] text-foreground font-medium">
+                    {activeSelectedEntries.length === sortedLogs.length ? 'Clear' : 'Select All'}
                   </button>
                 )}
-                <button
-                  type="button"
-                  onClick={() => openSheet('search')}
-                  aria-label="Add food"
-                  className="touch-target tactile-press flex items-center gap-1 px-3 py-1.5 rounded-full bg-surface-sub hover:bg-foreground hover:text-background text-xs font-semibold text-foreground"
-                >
-                  <Plus className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Add</span>
+                <button type="button" onClick={handleToggleSelectMode} aria-pressed={isSelectMode} className="touch-target tactile-press inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-foreground text-background text-[0.8125rem] font-semibold">
+                  <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Cancel</span>
                 </button>
               </>
             )}
           </div>
-        </div>
+        )}
 
+        <div key={shownDate ?? 'loading'} className={`space-y-3 ${daySlideClass}`}>
         {todayLogs === undefined ? (
           <FoodRowSkeleton count={3} />
+        ) : diaryViewMode === 'timeline' ? (
+          <>
+            {sortedLogs.length === 0 && (
+              <div className="mf-card px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">No entries yet. Tap + next to an hour or search below.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { triggerHaptic(6); setIsCopyDrawerOpen(true); }}
+                    className="touch-target tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub text-xs font-semibold text-foreground"
+                  >
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Copy From Date</span>
+                  </button>
+                  {yesterdayEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyYesterday}
+                      aria-label="Copy Yesterday"
+                      className="touch-target tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub text-xs font-semibold text-foreground"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Copy Yesterday ({yesterdayEntries.length})</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            <MfHourlyTimeline
+              entries={sortedLogs}
+              isSelectMode={isSelectMode}
+              prefs={logPrefs}
+              onAdd={() => openSheet('search')}
+              renderEntry={(entry) => (
+                <MfEntryCard
+                  key={entry.id}
+                  entry={entry}
+                  isExpanded={!isSelectMode && expandedEntryId === entry.id}
+                  isSelectMode={isSelectMode}
+                  isSelected={isSelectMode && selectedIdSet.has(entry.id)}
+                  hideDetails={logPrefs.hideFoodDetails}
+                  onToggleExpand={() => setExpandedEntryId((prev) => (prev === entry.id ? null : entry.id))}
+                  onToggleSelect={() => handleToggleEntrySelection(entry.id)}
+                  onEdit={() => setEditingEntry(entry)}
+                  onDuplicate={() => void handleDuplicateEntry(entry)}
+                  onDelete={() => void handleDeleteEntry(entry)}
+                />
+              )}
+            />
+          </>
         ) : (
           <DiaryEntriesView
             entries={sortedLogs}
@@ -444,6 +420,8 @@ export function MealSlotsView() {
             }
           />
         )}
+
+        </div>
 
         {isSelectMode && activeSelectedEntries.length > 0 && (
           <div
@@ -523,6 +501,47 @@ export function MealSlotsView() {
           </div>
         )}
       </section>
+
+      <MfLogMoreSheet
+        hasEntries={sortedLogs.length > 0}
+        yesterdayCount={yesterdayEntries.length}
+        viewMode={diaryViewMode}
+        onViewMode={setDiaryViewMode}
+        onNutritionOverview={() => setIsOverviewOpen(true)}
+        onCopyDayTo={handleCopyDayTo}
+        onCopyFromDate={() => setIsCopyDrawerOpen(true)}
+        onCopyYesterday={() => void handleCopyYesterday()}
+        onSelect={() => { if (!isSelectMode) handleToggleSelectMode(); }}
+        onSelectAll={handleSelectAllEntries}
+        onClearDay={() => void handleClearDay()}
+      />
+
+      <MfBottomSheet open={isOverviewOpen} title="Nutrition Overview" onClose={() => setIsOverviewOpen(false)} testId="nutrition-overview-sheet">
+        <div className="p-4 space-y-4">
+          <div className="grid grid-cols-4 gap-2 text-center tabular-nums">
+            {[
+              { label: 'Calories', m: daySummary.calories, unit: '', color: 'var(--macro-calories)' },
+              { label: 'Protein', m: daySummary.protein, unit: 'g', color: 'var(--macro-protein)' },
+              { label: 'Fat', m: daySummary.fat, unit: 'g', color: 'var(--macro-fat)' },
+              { label: 'Carbs', m: daySummary.carbs, unit: 'g', color: 'var(--macro-carbs)' },
+            ].map(({ label, m, unit, color }) => (
+              <div key={label} className="mf-card p-2.5 space-y-1">
+                <div className="text-xs text-muted-foreground">{label}</div>
+                <div className="text-[1.0625rem] font-semibold text-foreground">{Math.round(m.consumed)}{unit}</div>
+                <div className="h-1 bg-surface-sub"><div className="h-full" style={{ width: `${Math.min(100, m.percent)}%`, backgroundColor: color }} /></div>
+                <div className="text-[0.6875rem] text-muted-foreground">of {Math.round(m.target)}{unit}</div>
+              </div>
+            ))}
+          </div>
+          <MicronutrientPanel
+            micros={daySummary.micros}
+            netCarbsG={daySummary.netCarbsG}
+            potassiumSodiumRatio={daySummary.potassiumSodiumRatio}
+            todayLogs={logs}
+            defaultWindow="today"
+          />
+        </div>
+      </MfBottomSheet>
 
       <CopyFromDateDrawer open={isCopyDrawerOpen} targetDate={activeDate} onClose={() => setIsCopyDrawerOpen(false)} />
 

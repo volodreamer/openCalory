@@ -641,6 +641,34 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
     expect(result).toBe('{"items":[]}');
   });
 
+  it('AI_SKIP_FALLBACK_PING tries fallback models one by one with no health ping (busy model hands off)', async () => {
+    process.env.AI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
+    process.env.AI_API_KEY = 'AQ.test-key';
+    process.env.AI_MODEL = 'gemini-3.8-flash';
+    process.env.AI_FALLBACK_MODELS = 'gemini-3.7-flash';
+    process.env.AI_SKIP_FALLBACK_PING = 'true';
+
+    const modelsCalled: string[] = [];
+    const mockFetch = vi.fn().mockImplementation(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      modelsCalled.push(body.model);
+      if (body.max_tokens === 1) throw new Error('health ping should be skipped');
+      if (body.model === 'gemini-3.8-flash') {
+        return { ok: false, status: 503, text: async () => 'This model is currently experiencing high demand.' };
+      }
+      return { ok: true, status: 200, json: async () => ({ choices: [{ message: { content: 'OK' } }] }) };
+    });
+    vi.stubGlobal('fetch', mockFetch);
+
+    const result = await openaiCompat.callVisionChatCompletionWithMeta(
+      [{ role: 'user', content: 'Respond with OK' }],
+      { responseFormat: false, noRetry: true }
+    );
+    expect(result.model).toBe('gemini-3.7-flash');
+    expect(result.content).toBe('OK');
+    expect(modelsCalled).toEqual(['gemini-3.8-flash', 'gemini-3.7-flash']);
+  });
+
   it('builds priority-ordered candidates from AI_FALLBACK_API_KEYS and AI_FALLBACK_MODELS', () => {
     process.env.AI_BASE_URL = 'https://generativelanguage.googleapis.com/v1beta/openai';
     process.env.AI_API_KEY = 'key-1';

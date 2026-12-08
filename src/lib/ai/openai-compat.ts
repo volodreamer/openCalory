@@ -525,9 +525,14 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
   }
   const requestDeadlineAt = Date.now() + (options?.timeoutMs ?? getServerAiTimeouts().overallTimeoutMs);
   const endpoint = normalizeChatEndpoint(config.baseUrl);
-  const shouldPing = !options?.skipPing && config.candidates.length > 1;
+  // AI_SKIP_FALLBACK_PING=true tries candidates one by one instead of pinging them all first
+  // (the quick ping can time out on "thinking" models even when they are healthy).
+  const skipPingByEnv = /^(1|true|yes)$/i.test(process.env.AI_SKIP_FALLBACK_PING?.trim() || '');
+  const shouldPing = !options?.skipPing && !skipPingByEnv && config.candidates.length > 1;
+  const envPingTimeout = Number(process.env.AI_PING_TIMEOUT_MS);
+  const pingTimeoutMs = options?.pingTimeoutMs ?? (Number.isFinite(envPingTimeout) && envPingTimeout >= 1000 ? envPingTimeout : DEFAULT_PING_TIMEOUT_MS);
   const selected = shouldPing
-    ? await pingAndSelectCandidates(endpoint, config, options?.pingTimeoutMs ?? DEFAULT_PING_TIMEOUT_MS, options?.signal)
+    ? await pingAndSelectCandidates(endpoint, config, pingTimeoutMs, options?.signal)
     : config.candidates;
 
   const uniqueOrdered: AiCandidate[] = [];

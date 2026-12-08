@@ -5,25 +5,22 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  LayoutGrid,
-  Apple,
   Plus,
-  UtensilsCrossed,
-  TrendingUp,
   Search,
   ScanBarcode,
   Sparkles,
 } from "lucide-react";
 import { useLoggerStore } from "@/stores/logger-store";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
+import { useLogUiStore } from "@/stores/log-ui-store";
 import {
   EASE_EXPRESSIVE,
-  SPRING_PILL,
-  SPRING_SNAPPY,
+    SPRING_SNAPPY,
   isTestEnvironment,
   triggerHaptic,
 } from "@/lib/motion";
 import type { QuickActionType } from "./quick-action-dock";
+import { DashboardNavIcon, FoodLogNavIcon, MoreNavIcon, StrategyNavIcon, type MfNavIconProps } from "./mf-nav-icons";
 
 export interface BottomNavProps {
   onOpenQuickActions: () => void;
@@ -33,17 +30,19 @@ export interface BottomNavProps {
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<MfNavIconProps>;
+  /** Other routes that should light up this tab. */
+  alsoActiveOn?: string[];
 }
 
 const NAV_ITEMS_LEFT: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutGrid },
-  { label: "Food Log", href: "/log", icon: Apple },
+  { label: "Dashboard", href: "/", icon: DashboardNavIcon },
+  { label: "Food Log", href: "/log", icon: FoodLogNavIcon },
 ];
 
 const NAV_ITEMS_RIGHT: NavItem[] = [
-  { label: "Trends", href: "/trends", icon: TrendingUp },
-  { label: "Recipes", href: "/recipes", icon: UtensilsCrossed },
+  { label: "Strategy", href: "/trends", icon: StrategyNavIcon },
+  { label: "More", href: "/more", icon: MoreNavIcon, alsoActiveOn: ["/recipes", "/settings"] },
 ];
 
 export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps) {
@@ -51,21 +50,22 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
   const setCommandPaletteOpen = useLoggerStore((s) => s.setCommandPaletteOpen);
   const { isLocalOnly } = useLocalOnlyConfig();
 
+  const calendarOpen = useLogUiStore((s) => s.calendarOpen);
   const showQuickSearchBar =
     Boolean(onDirectAction) &&
-    (pathname === "/" || pathname.startsWith("/log"));
+    (pathname === "/" || (pathname === "/log" && !calendarOpen));
 
-  const isItemActive = (href: string) => {
+  const isItemActive = (href: string, alsoActiveOn: string[] = []) => {
     if (href === "/") {
       return pathname === "/";
     }
-    return pathname.startsWith(href);
+    return [href, ...alsoActiveOn].some((p) => pathname.startsWith(p));
   };
 
   return (
     <div
       style={{ viewTransitionName: "bottom-chrome" }}
-      className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-40 pointer-events-none lg:hidden bg-gradient-to-t from-background/92 via-background/55 to-transparent pt-5"
+      className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-40 pointer-events-none lg:hidden"
     >
       {/* Persistent Quick Search Strip on Dashboard & Food Log */}
       <AnimatePresence initial={false}>
@@ -77,8 +77,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.34, ease: EASE_EXPRESSIVE }}
           >
-            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2.5 pointer-events-auto">
-              <div className="liquid-input-well surface-floating-bar rounded-full h-12 px-3 flex items-center gap-1.5">
+            <div className="bg-background pt-2.5 pointer-events-auto">
+            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2.5 flex items-center gap-2.5">
+              <div className="flex-1 min-w-0 rounded-full h-14 pl-4 pr-2 bg-[#2a2a2a] flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -89,10 +90,10 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                 className="tactile-press flex-1 flex items-center gap-2.5 text-left text-muted-foreground hover:text-foreground transition-colors h-full min-w-0 group px-1.5"
               >
                 <Search
-                  className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                  className="w-5 h-5 text-foreground shrink-0 transition-transform duration-200 group-hover:scale-110"
                   aria-hidden="true"
                 />
-                <span className="text-sm font-medium truncate">
+                <span className="text-[1.0625rem] truncate">
                   Search for a food
                 </span>
               </button>
@@ -119,11 +120,13 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-label="Open barcode camera"
                   className="touch-target tactile-press min-w-[44px] min-h-[44px] sm:min-w-0 sm:px-3 sm:h-8 rounded-full flex items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground hover:bg-surface-sub"
                 >
-                  <ScanBarcode className="w-4 h-4" aria-hidden="true" />
+                  <ScanBarcode className="w-5 h-5 text-foreground" aria-hidden="true" />
                   <span className="hidden sm:inline text-[11px] font-medium">
                     Barcode
                   </span>
                 </button>
+              </div>
+            </div>
                 {!isLocalOnly && (
                   <button
                     type="button"
@@ -132,15 +135,11 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                       onDirectAction("ai-scan");
                     }}
                     aria-label="Open photo scanner"
-                    className="touch-target tactile-press min-w-[44px] min-h-[44px] sm:min-w-0 sm:px-3 sm:h-8 rounded-full flex items-center justify-center gap-1.5 text-foreground hover:bg-surface-sub"
+                    className="touch-target tactile-press w-14 h-14 shrink-0 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground"
                   >
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    <span className="hidden sm:inline text-[11px] font-semibold">
-                      AI Scan
-                    </span>
+                    <Sparkles className="w-5 h-5" aria-hidden="true" />
                   </button>
                 )}
-              </div>
             </div>
             </div>
           </motion.div>
@@ -148,18 +147,18 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
       </AnimatePresence>
 
       {/* Floating Smoked Liquid Glass Navigation Capsule */}
-      <div className="pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-6">
+      <div className="pointer-events-auto bg-card border-t border-border pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <nav
           data-testid="bottom-nav"
           aria-label="Bottom Navigation"
-          className="pointer-events-auto max-w-2xl mx-auto bg-surface-card border border-border surface-floating-bar rounded-full"
+          className="max-w-2xl mx-auto"
         >
-          <div className="h-[62px] px-2.5 sm:px-4 flex items-center justify-between gap-1">
+          <div className="h-[68px] px-1 flex items-center justify-between">
           {/* Left Nav items */}
           <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
             {NAV_ITEMS_LEFT.map((item) => {
               const Icon = item.icon;
-              const active = isItemActive(item.href);
+              const active = isItemActive(item.href, item.alsoActiveOn);
               return (
                 <Link
                   key={item.href}
@@ -173,22 +172,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    {active && (
-                      <motion.span
-                        layoutId="bottom-nav-active-pill"
-                        transition={SPRING_PILL}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-foreground/14 border border-border-focus liquid-glass-active-pill"
-                      />
-                    )}
-                    <Icon
-                      aria-hidden="true"
-                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-200 ${
-                        active ? "stroke-[2.25] scale-110" : "stroke-[1.75]"
-                      }`}
-                    />
+                    <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
-                  <span className="text-[10px] sm:text-[11px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>
@@ -205,10 +191,10 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
               whileHover={{ scale: 1.05, y: -1.5 }}
               whileTap={{ scale: 0.93 }}
               transition={SPRING_SNAPPY}
-              className="group touch-target w-11 h-11 rounded-full liquid-pill-primary flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+              className="group touch-target w-12 h-12 rounded-full bg-white text-black flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
             >
               <Plus
-                className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:rotate-90"
+                className="w-6 h-6 stroke-[2.25] transition-transform duration-300 group-hover:rotate-90"
                 aria-hidden="true"
               />
             </motion.button>
@@ -218,7 +204,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
           <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
             {NAV_ITEMS_RIGHT.map((item) => {
               const Icon = item.icon;
-              const active = isItemActive(item.href);
+              const active = isItemActive(item.href, item.alsoActiveOn);
               return (
                 <Link
                   key={item.href}
@@ -232,22 +218,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    {active && (
-                      <motion.span
-                        layoutId="bottom-nav-active-pill"
-                        transition={SPRING_PILL}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-foreground/14 border border-border-focus liquid-glass-active-pill"
-                      />
-                    )}
-                    <Icon
-                      aria-hidden="true"
-                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-200 ${
-                        active ? "stroke-[2.25] scale-110" : "stroke-[1.75]"
-                      }`}
-                    />
+                    <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
-                  <span className="text-[10px] sm:text-[11px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>
