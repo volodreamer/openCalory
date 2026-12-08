@@ -5,11 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
 import {
-  LayoutGrid,
-  Apple,
   Plus,
-  UtensilsCrossed,
-  TrendingUp,
   Search,
   ScanBarcode,
   Sparkles,
@@ -23,6 +19,7 @@ import {
   triggerHaptic,
 } from "@/lib/motion";
 import type { QuickActionType } from "./quick-action-dock";
+import { DashboardNavIcon, FoodLogNavIcon, MoreNavIcon, StrategyNavIcon, type MfNavIconProps } from "./mf-nav-icons";
 
 export interface BottomNavProps {
   onOpenQuickActions: () => void;
@@ -32,17 +29,19 @@ export interface BottomNavProps {
 interface NavItem {
   label: string;
   href: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: React.ComponentType<MfNavIconProps>;
+  /** Other routes that should light up this tab. */
+  alsoActiveOn?: string[];
 }
 
 const NAV_ITEMS_LEFT: NavItem[] = [
-  { label: "Dashboard", href: "/", icon: LayoutGrid },
-  { label: "Food Log", href: "/log", icon: Apple },
+  { label: "Dashboard", href: "/", icon: DashboardNavIcon },
+  { label: "Food Log", href: "/log", icon: FoodLogNavIcon },
 ];
 
 const NAV_ITEMS_RIGHT: NavItem[] = [
-  { label: "Trends", href: "/trends", icon: TrendingUp },
-  { label: "Recipes", href: "/recipes", icon: UtensilsCrossed },
+  { label: "Strategy", href: "/trends", icon: StrategyNavIcon },
+  { label: "More", href: "/more", icon: MoreNavIcon, alsoActiveOn: ["/recipes", "/settings"] },
 ];
 
 export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps) {
@@ -54,11 +53,11 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
     Boolean(onDirectAction) &&
     (pathname === "/" || pathname.startsWith("/log"));
 
-  const isItemActive = (href: string) => {
+  const isItemActive = (href: string, alsoActiveOn: string[] = []) => {
     if (href === "/") {
       return pathname === "/";
     }
-    return pathname.startsWith(href);
+    return [href, ...alsoActiveOn].some((p) => pathname.startsWith(p));
   };
 
   return (
@@ -157,7 +156,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
           <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
             {NAV_ITEMS_LEFT.map((item) => {
               const Icon = item.icon;
-              const active = isItemActive(item.href);
+              const active = isItemActive(item.href, item.alsoActiveOn);
               return (
                 <Link
                   key={item.href}
@@ -171,12 +170,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    <Icon
-                      aria-hidden="true"
-                      className={`relative z-10 w-[22px] h-[22px] transition-transform duration-200 ${
-                        active ? "stroke-[2.5]" : "stroke-[1.75]"
-                      }`}
-                    />
+                    <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
                   <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
@@ -208,7 +202,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
           <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
             {NAV_ITEMS_RIGHT.map((item) => {
               const Icon = item.icon;
-              const active = isItemActive(item.href);
+              const active = isItemActive(item.href, item.alsoActiveOn);
               return (
                 <Link
                   key={item.href}
@@ -222,12 +216,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    <Icon
-                      aria-hidden="true"
-                      className={`relative z-10 w-[22px] h-[22px] transition-transform duration-200 ${
-                        active ? "stroke-[2.5]" : "stroke-[1.75]"
-                      }`}
-                    />
+                    <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
                   <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
