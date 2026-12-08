@@ -340,7 +340,7 @@ describe('AppShell', () => {
     expect(settingsLink).toHaveAttribute('href', '/settings');
   });
 
-  it('renders top-right Settings link (/settings) on /, /log, and /recipes headers and keeps Quick Search Strip only on / and /log', () => {
+  it('renders top-right Settings link on / and /recipes (Food Log settings on /log) headers and keeps Quick Search Strip only on / and /log', () => {
     const pages = [
       { name: 'Dashboard', node: <HomePage />, path: '/', hasSearchStrip: true },
       { name: 'Food Log', node: <LogPage />, path: '/log', hasSearchStrip: true },
@@ -350,8 +350,13 @@ describe('AppShell', () => {
     for (const page of pages) {
       mockUsePathname.mockReturnValue(page.path);
       const { unmount } = render(page.node);
-      const settingsLink = screen.getByRole('link', { name: /^settings$/i });
-      expect(settingsLink).toHaveAttribute('href', '/settings');
+      if (page.path === '/log') {
+        // Food Log has MacroFactor-style header buttons; its sliders open Food Log settings.
+        expect(screen.getByRole('link', { name: /food log settings/i })).toHaveAttribute('href', '/log/settings');
+      } else {
+        const settingsLink = screen.getByRole('link', { name: /^settings$/i });
+        expect(settingsLink).toHaveAttribute('href', '/settings');
+      }
 
       const searchStripBtn = screen.queryByRole('button', { name: /search for a food/i });
       if (page.hasSearchStrip) {

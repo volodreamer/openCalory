@@ -9,6 +9,7 @@ import {
   foodLogEntryToRecipeIngredient,
 } from '@/lib/recipes/recipe-builder';
 import { useLoggerStore } from '@/stores/logger-store';
+import { useLogUiStore } from '@/stores/log-ui-store';
 import { DatePickerPopover } from '../date-picker-popover';
 import { CopyFromDateDrawer } from '../copy-from-date-drawer';
 import { MealSlotsView } from '../meal-slots-view';
@@ -16,6 +17,9 @@ import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import HomePage from '@/app/page';
 import LogPage from '@/app/log/page';
 import type { CustomRecipe, CustomRecipeIngredient, FoodItem, FoodLogEntry } from '@/types/nutrition';
+
+const openLogMenu = () => act(() => { useLogUiStore.getState().setMoreSheetOpen(true); });
+
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/log',
@@ -563,6 +567,7 @@ describe('Task 6: Calendar Date Picker, Copy From Date & Multi-Select Save as Re
       render(<MealSlotsView />);
 
       await screen.findByText('Rolled Oats');
+      openLogMenu();
       fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
 
       // Check Oats and Boiled Egg, leave Black Coffee unchecked
@@ -613,6 +618,7 @@ describe('Task 6: Calendar Date Picker, Copy From Date & Multi-Select Save as Re
       const { container } = render(<MealSlotsView />);
 
       await screen.findByText('Chicken Breast');
+      openLogMenu();
       fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
 
       fireEvent.click(screen.getByLabelText(/select chicken breast/i));
@@ -636,6 +642,7 @@ describe('Task 6: Calendar Date Picker, Copy From Date & Multi-Select Save as Re
       expect(await db.foodLogs.where('date').equals('2026-11-22').count()).toBe(0);
 
       // Re-select Broccoli & Chicken Breast and Delete Selected
+      openLogMenu();
       fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
       fireEvent.click(screen.getByLabelText(/select chicken breast/i));
       fireEvent.click(screen.getByLabelText(/select broccoli/i));
@@ -696,6 +703,7 @@ describe('Task 6: Calendar Date Picker, Copy From Date & Multi-Select Save as Re
       render(<MealSlotsView />);
 
       await screen.findByText('Oats');
+      openLogMenu();
       fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
       fireEvent.click(screen.getByRole('button', { name: /^select all$/i }));
 
@@ -718,7 +726,7 @@ describe('Task 6: Calendar Date Picker, Copy From Date & Multi-Select Save as Re
 
       await screen.findByText('Steak');
       expect(screen.queryByTestId('multi-select-action-bar')).not.toBeInTheDocument();
-      expect(screen.getByRole('button', { name: /^select$/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^cancel$/i })).not.toBeInTheDocument();
     });
   });
 });

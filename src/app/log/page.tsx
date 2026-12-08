@@ -1,15 +1,17 @@
 'use client';
 
-import React, { useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
-import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
+import Link from 'next/link';
 import { MealSlotsView } from '@/components/log/meal-slots-view';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { useLoggerStore } from '@/stores/logger-store';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { triggerHaptic } from '@/lib/motion';
-import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { CalendarDays, EllipsisVertical, SlidersHorizontal } from 'lucide-react';
+import { MfLogCalendar } from '@/components/log/mf-log-calendar';
+import { useLogUiStore } from '@/stores/log-ui-store';
 import { MfLogWeekSummary } from '@/components/log/mf-log-header';
 
 function getTodayIsoDate(): string {
@@ -51,6 +53,11 @@ export default function LogPage() {
   const touchStartY = useRef(0);
 
   const { label, isToday } = formatDisplayDate(activeDate);
+  const calendarOpen = useLogUiStore((s) => s.calendarOpen);
+  const setCalendarOpen = useLogUiStore((s) => s.setCalendarOpen);
+  const setMoreSheetOpen = useLogUiStore((s) => s.setMoreSheetOpen);
+  // The expanded calendar is per-visit: close it when leaving the Food Log.
+  useEffect(() => () => setCalendarOpen(false), [setCalendarOpen]);
 
   const handlePrevDay = () => {
     triggerHaptic(8);
@@ -95,15 +102,15 @@ export default function LogPage() {
   };
 
 
-  const titleText = isToday ? 'Today' : label.split(', ').slice(1).join(', ') || label;
-  const roundBtn = 'touch-target w-12 h-12 rounded-full flex items-center justify-center bg-surface-sub text-foreground shrink-0';
+  const titleText = isToday ? 'Today' : label;
+  const roundBtn = 'touch-target w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition-colors';
 
   return (
     <AppShell>
       <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="min-h-[100dvh]">
       <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-4 space-y-4">
+          <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-4'} space-y-4`}>
             <header className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <DatePickerPopover
@@ -112,31 +119,50 @@ export default function LogPage() {
                   align="left"
                   trigger={
                     <button type="button" title="Choose date" aria-label={`Choose date (${label})`} className="text-left max-w-full">
-                      <h1 suppressHydrationWarning className="mf-display text-[1.875rem] leading-none text-foreground truncate">{titleText}</h1>
+                      <h1 suppressHydrationWarning className={`mf-display leading-none text-foreground truncate ${isToday ? 'text-[1.875rem]' : 'text-[1.5rem]'}`}>{titleText}</h1>
                     </button>
                   }
                 />
               </div>
               <div className="flex items-center gap-2.5 shrink-0">
-                {!isToday && (
-                  <button type="button" onClick={handleToday} aria-label="Today" className={roundBtn}>
-                    <RotateCcw className="w-5 h-5" aria-hidden="true" />
-                  </button>
-                )}
-                <button type="button" onClick={handlePrevDay} aria-label="Previous day" className={roundBtn}>
-                  <ChevronLeft className="w-5 h-5" />
+                <button
+                  type="button"
+                  onClick={() => { triggerHaptic(8); setCalendarOpen(!calendarOpen); }}
+                  aria-label="Calendar"
+                  aria-pressed={calendarOpen}
+                  className={`${roundBtn} ${calendarOpen ? 'bg-white text-black' : 'bg-surface-sub text-foreground'}`}
+                >
+                  <CalendarDays className="w-[22px] h-[22px]" aria-hidden="true" />
                 </button>
-                <button type="button" onClick={handleNextDay} aria-label="Next day" className={roundBtn}>
-                  <ChevronRight className="w-5 h-5" />
+                <Link href="/log/settings" aria-label="Food Log settings" onClick={() => triggerHaptic(8)} className={`${roundBtn} bg-surface-sub text-foreground`}>
+                  <SlidersHorizontal className="w-[22px] h-[22px]" aria-hidden="true" />
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => { triggerHaptic(8); setMoreSheetOpen(true); }}
+                  aria-label="More options"
+                  className={`${roundBtn} bg-surface-sub text-foreground`}
+                >
+                  <EllipsisVertical className="w-[22px] h-[22px]" aria-hidden="true" />
                 </button>
-                <SettingsHeaderLink className="!w-12 !h-12" />
+                {/* Day stepping for keyboards and screen readers; on touch, swipe the page. */}
+                <button type="button" onClick={handlePrevDay} aria-label="Previous day" className="sr-only focus:not-sr-only">Previous day</button>
+                <button type="button" onClick={handleNextDay} aria-label="Next day" className="sr-only focus:not-sr-only">Next day</button>
+                {!isToday && <button type="button" onClick={handleToday} className="sr-only focus:not-sr-only">Today</button>}
               </div>
             </header>
-            <MfLogWeekSummary activeDate={activeDate} onSelectDate={handleSelectDate} />
+            {calendarOpen ? (
+              <MfLogCalendar
+                activeDate={activeDate}
+                onSelectDate={(iso) => { handleSelectDate(iso); setCalendarOpen(false); }}
+              />
+            ) : (
+              <MfLogWeekSummary activeDate={activeDate} onSelectDate={handleSelectDate} />
+            )}
           </div>
         </StaggerItem>
 
-        <StaggerItem>
+        <StaggerItem className={calendarOpen ? 'hidden' : undefined}>
           <MealSlotsView />
         </StaggerItem>
       </PageStagger>

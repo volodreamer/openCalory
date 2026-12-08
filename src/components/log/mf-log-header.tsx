@@ -8,6 +8,7 @@ import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { getTodayIsoDate } from '@/stores/logger-store';
 import type { UserGoals } from '@/types/nutrition';
+import { useLogUiStore } from '@/stores/log-ui-store';
 
 const FALLBACK_GOALS: UserGoals = {
   id: 'active',
@@ -21,7 +22,7 @@ const FALLBACK_GOALS: UserGoals = {
   updatedAt: 0,
 };
 
-function mondayOf(iso: string): string {
+export function mondayOf(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   const dow = new Date(y, m - 1, d).getDay();
   return offsetIsoDate(iso, -((dow + 6) % 7));
@@ -36,7 +37,7 @@ const fmt = (n: number) => String(Math.round(n));
  */
 const CAPSULE_PATH = 'M37 1.75 A35.25 35.25 0 0 1 72.25 37 V76 A35.25 35.25 0 0 1 1.75 76 V37 A35.25 35.25 0 0 1 37 1.75 Z';
 
-function DayPill({ iso, pct, selected, isToday, onSelect }: { iso: string; pct: number; selected: boolean; isToday: boolean; onSelect: () => void }) {
+export function DayCapsule({ iso, pct, selected, isToday, onSelect }: { iso: string; pct: number; selected: boolean; isToday: boolean; onSelect: () => void }) {
   const [y, m, d] = iso.split('-').map(Number);
   const weekday = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
   const progress = Math.max(0, Math.min(100, pct));
@@ -62,6 +63,7 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
   const weekLogs = useLiveQuery(() => db.foodLogs.where('date').between(start, end, true, true).toArray(), [start, end]);
   const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
   const today = getTodayIsoDate();
+  const showWeekBanner = useLogUiStore((s) => s.prefs.showWeekBanner);
 
   const days = useMemo(() => {
     const goals = userGoals ?? FALLBACK_GOALS;
@@ -90,9 +92,10 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
 
   return (
     <div className="space-y-2.5">
+      {showWeekBanner && (
       <div className="grid grid-cols-7 gap-3">
         {days.map((d) => (
-          <DayPill
+          <DayCapsule
             key={d.iso}
             iso={d.iso}
             pct={d.g.dailyCalories > 0 ? (d.cal / d.g.dailyCalories) * 100 : 0}
@@ -102,6 +105,7 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
           />
         ))}
       </div>
+      )}
       <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-2" aria-label="Selected day totals">
         {macros.map((m) => (
           <div key={m.key} className="min-w-0 space-y-1">

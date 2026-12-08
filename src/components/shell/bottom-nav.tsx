@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useLoggerStore } from "@/stores/logger-store";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
+import { useLogUiStore } from "@/stores/log-ui-store";
 import {
   EASE_EXPRESSIVE,
     SPRING_SNAPPY,
@@ -49,9 +50,10 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
   const setCommandPaletteOpen = useLoggerStore((s) => s.setCommandPaletteOpen);
   const { isLocalOnly } = useLocalOnlyConfig();
 
+  const calendarOpen = useLogUiStore((s) => s.calendarOpen);
   const showQuickSearchBar =
     Boolean(onDirectAction) &&
-    (pathname === "/" || pathname.startsWith("/log"));
+    (pathname === "/" || (pathname === "/log" && !calendarOpen));
 
   const isItemActive = (href: string, alsoActiveOn: string[] = []) => {
     if (href === "/") {

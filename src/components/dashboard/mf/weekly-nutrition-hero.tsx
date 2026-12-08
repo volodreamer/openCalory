@@ -6,6 +6,7 @@ import type { DailySummary, MacroMetric } from '@/lib/nutrition/daily-summary';
 import type { DayNutritionPoint } from '@/components/dashboard/macro-bento-grid';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { triggerHaptic } from '@/lib/motion';
+import { remainingFor, useLogUiStore } from '@/stores/log-ui-store';
 
 type Mode = 'consumed' | 'remaining';
 type Comparison = 'expenditure' | 'targets';
@@ -61,6 +62,7 @@ function ModeToggle({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
 /* ---------- Page 1: Weekly Nutrition ---------- */
 
 function WeeklyPage({ weeklyDays, mode, onSelectDate }: { weeklyDays: DayNutritionPoint[]; mode: Mode; onSelectDate: (iso: string) => void }) {
+  const overages = useLogUiStore((s) => s.prefs.overages);
   const selected = weeklyDays.find((d) => d.isSelected) ?? weeklyDays[weeklyDays.length - 1];
   return (
     <div className="flex items-stretch gap-3">
@@ -89,7 +91,7 @@ function WeeklyPage({ weeklyDays, mode, onSelectDate }: { weeklyDays: DayNutriti
             return (
               <div key={row.key} className="h-11 flex flex-col justify-center leading-tight">
                 <span className="text-[1.25rem] font-semibold text-foreground whitespace-nowrap">
-                  {fmt(mode === 'consumed' ? value : target - value)}
+                  {fmt(mode === 'consumed' ? value : remainingFor(target, value, overages))}
                   {row.unit === 'cal' ? (
                     <Flame className="inline w-4 h-4 ml-0.5 -mt-1 align-middle" aria-label="calories" />
                   ) : (
@@ -179,13 +181,14 @@ function EnergyBalancePage({ days, comparison }: { days: EnergyDay[]; comparison
 /* ---------- Page 3: Daily Nutrition ---------- */
 
 function DailyPage({ summary, mode }: { summary: DailySummary; mode: Mode }) {
+  const overages = useLogUiStore((s) => s.prefs.overages);
   const { calories, protein, fat, carbs } = summary;
   const size = 200, cx = 100, cy = 100, r = 86, stroke = 7;
   const circ = 2 * Math.PI * r;
   const arc = circ * (260 / 360);
   const active = arc * (Math.min(100, Math.max(0, calories.percent)) / 100);
-  const remainingLabel = calories.overTarget ? 'Over' : 'Remaining';
-  const remainingValue = calories.overTarget ? calories.delta : calories.remaining;
+  const remainingLabel = 'Remaining';
+  const remainingValue = remainingFor(calories.target, calories.consumed, overages);
 
   const macro = (label: string, m: MacroMetric, color: string) => (
     <div key={label} className="flex flex-col items-center gap-1.5 min-w-0">
@@ -194,7 +197,7 @@ function DailyPage({ summary, mode }: { summary: DailySummary; mode: Mode }) {
         <div className="h-full transition-[width] duration-500" style={{ width: `${Math.min(100, m.percent)}%`, backgroundColor: color }} />
       </div>
       <span className="text-[1.1875rem] font-medium text-foreground tabular-nums whitespace-nowrap">
-        {fmt(mode === 'consumed' ? m.consumed : m.overTarget ? m.delta : m.remaining)} / {fmt(m.target)}g
+        {fmt(mode === 'consumed' ? m.consumed : remainingFor(m.target, m.consumed, overages))} / {fmt(m.target)}g
       </span>
     </div>
   );

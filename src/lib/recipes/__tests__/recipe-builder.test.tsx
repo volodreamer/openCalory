@@ -347,8 +347,8 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
         expect(screen.getByText('Chicken Bowl')).toBeInTheDocument();
       });
 
-      // Test + Add button triggers openSheet('search')
-      const addFoodBtn = screen.getByRole('button', { name: /add food/i });
+      // An hour's + button triggers openSheet('search')
+      const addFoodBtn = screen.getAllByRole('button', { name: /log food at/i })[0];
       fireEvent.click(addFoodBtn);
       expect(useLoggerStore.getState().activeSheet).toBe('search');
 

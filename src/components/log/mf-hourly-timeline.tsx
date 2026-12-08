@@ -4,6 +4,7 @@ import React, { useMemo } from 'react';
 import { CopyPlus, Flame, Pencil, Plus, StickyNote, Trash2 } from 'lucide-react';
 import { triggerHaptic } from '@/lib/motion';
 import type { FoodLogEntry } from '@/types/nutrition';
+import { DEFAULT_LOG_PREFS, type LogDisplayPrefs } from '@/stores/log-ui-store';
 
 const r0 = (n: number | undefined) => Math.round(Number(n) || 0);
 
@@ -45,6 +46,7 @@ export interface MfEntryCardProps {
   isExpanded: boolean;
   isSelectMode: boolean;
   isSelected: boolean;
+  hideDetails?: boolean;
   onToggleExpand: () => void;
   onToggleSelect: () => void;
   onEdit: () => void;
@@ -52,7 +54,7 @@ export interface MfEntryCardProps {
   onDelete: () => void;
 }
 
-export function MfEntryCard({ entry, isExpanded, isSelectMode, isSelected, onToggleExpand, onToggleSelect, onEdit, onDuplicate, onDelete }: MfEntryCardProps) {
+export function MfEntryCard({ entry, isExpanded, isSelectMode, isSelected, hideDetails = false, onToggleExpand, onToggleSelect, onEdit, onDuplicate, onDelete }: MfEntryCardProps) {
   const s = entry.nutritionSnapshot;
   const amount = Number.isFinite(entry.amount) ? String(Number(entry.amount.toFixed(1))) : '0';
   return (
@@ -69,11 +71,11 @@ export function MfEntryCard({ entry, isExpanded, isSelectMode, isSelected, onTog
             <span className="block text-[1.0625rem] font-medium text-foreground truncate">{entry.name}</span>
             {entry.note?.trim() && <StickyNote className="w-3.5 h-3.5 text-muted-foreground shrink-0" aria-hidden="true" />}
           </span>
-          <span className="block text-[0.875rem] text-foreground/85 tabular-nums truncate mt-0.5">
+          {!hideDetails && <span className="block text-[0.875rem] text-foreground/85 tabular-nums truncate mt-0.5">
             {r0(s?.calories)}
             <Flame className="inline w-3.5 h-3.5 -mt-0.5 align-middle" aria-label="kcal" /> {r0(s?.protein)}P {r0(s?.fat)}F {r0(s?.carbs)}C
             <span className="text-muted-foreground"> • {amount} {entry.unit}</span>
-          </span>
+          </span>}
         </button>
         {isSelectMode ? (
           <input
@@ -122,10 +124,11 @@ export interface MfHourlyTimelineProps {
   onAdd: () => void;
   renderEntry: (entry: FoodLogEntry) => React.ReactNode;
   isSelectMode?: boolean;
+  prefs?: LogDisplayPrefs;
 }
 
 /** MacroFactor-style day timeline: one row per hour, entries listed under the hour they were logged. */
-export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = false }: MfHourlyTimelineProps) {
+export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = false, prefs = DEFAULT_LOG_PREFS }: MfHourlyTimelineProps) {
   const byHour = useMemo(() => {
     const map = new Map<number, FoodLogEntry[]>();
     for (const e of entries) {
@@ -140,10 +143,11 @@ export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = f
 
   const hours = useMemo(() => {
     const logged = [...byHour.keys()];
-    const first = Math.min(6, ...logged);
-    const last = Math.max(23, ...logged);
-    return Array.from({ length: last - first + 1 }, (_, i) => first + i);
-  }, [byHour]);
+    const first = Math.min(prefs.hourStart, ...logged);
+    const last = Math.max(prefs.hourEnd, ...logged);
+    const all = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i);
+    return prefs.hideEmptyHours ? all.filter((h) => byHour.has(h)) : all;
+  }, [byHour, prefs.hourStart, prefs.hourEnd, prefs.hideEmptyHours]);
 
   return (
     <div data-testid="diary-timeline-list" className="relative">
@@ -168,7 +172,7 @@ export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = f
               <span className="relative w-[3.75rem] h-9 rounded-full bg-[#2a2a2a] flex items-center justify-center text-[0.9375rem] text-foreground shrink-0 whitespace-nowrap">
                 {hourLabel(h)}
               </span>
-              {!isSelectMode && (
+              {!isSelectMode && prefs.showAddButtons && (
                 <button
                   type="button"
                   onClick={() => { triggerHaptic(8); onAdd(); }}
@@ -178,7 +182,7 @@ export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = f
                   <Plus className="w-[18px] h-[18px]" aria-hidden="true" />
                 </button>
               )}
-              {list.length > 0 && (
+              {list.length > 0 && prefs.showHourlyTotals && (
                 <div className="ml-auto flex items-center gap-2.5 text-[0.9375rem] text-foreground min-w-0">
                   <span className="inline-flex items-center gap-1 tabular-nums">
                     {r0(tot.cal)}
@@ -194,7 +198,7 @@ export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = f
             </div>
             {list.length > 0 && (
               <div className="relative pl-[3.75rem] pb-2">
-                {firstTime && (
+                {firstTime && prefs.showTimestamps && (
                   <span className="absolute left-[1.875rem] -translate-x-1/2 top-4 px-1 py-0.5 bg-background text-[0.8125rem] text-foreground tabular-nums">
                     {firstTime}
                   </span>

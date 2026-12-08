@@ -1,9 +1,10 @@
 import 'fake-indexeddb/auto';
 import React from 'react';
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { db } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
+import { useLogUiStore } from '@/stores/log-ui-store';
 import {
   DIARY_VIEW_MODE_STORAGE_KEY,
   DiaryEntriesView,
@@ -17,6 +18,9 @@ import { QuickAddDrawer } from '@/components/logging/quick-add-drawer';
 import { EditLogEntryDrawer } from '@/components/logging/edit-log-entry-drawer';
 import HomePage from '@/app/page';
 import type { FoodLogEntry } from '@/types/nutrition';
+
+const openLogMenu = () => act(() => { useLogUiStore.getState().setMoreSheetOpen(true); });
+
 
 vi.mock('next/navigation', () => ({
   usePathname: () => '/',
@@ -257,7 +261,8 @@ describe('DiaryEntriesView, DiaryViewToggle, MealCategoryPill & MealCategorySele
     await within(logSection).findByText('Eggs Benedict');
     expect(within(logSection).getByTestId('diary-meals-view')).toBeInTheDocument();
 
-    fireEvent.click(within(logSection).getByRole('button', { name: /^select$/i }));
+    openLogMenu();
+    fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
     fireEvent.click(within(logSection).getByLabelText(/select eggs benedict/i));
     fireEvent.click(within(logSection).getByLabelText(/select salmon bowl/i));
     expect(screen.getByTestId('multi-select-action-bar')).toHaveTextContent('2 selected');
