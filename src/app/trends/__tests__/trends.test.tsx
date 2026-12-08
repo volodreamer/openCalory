@@ -313,7 +313,7 @@ describe('Dashboard refinements (cycling targets, AI Meal Ideas, Weight Trend)',
     });
 
     // Latest Weight Trend trigger displays trend/scale weight
-    expect(await screen.findByText(/79\.4 kg/i)).toBeInTheDocument();
+    expect((await screen.findAllByText('79.4')).length).toBeGreaterThan(0);
 
     // AI Meal Ideas trigger opens the meal-ideas sheet
     const mealIdeasBtn = screen.getByRole('button', { name: /ai meal ideas/i });

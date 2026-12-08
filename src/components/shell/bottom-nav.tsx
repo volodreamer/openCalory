@@ -18,8 +18,7 @@ import { useLoggerStore } from "@/stores/logger-store";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import {
   EASE_EXPRESSIVE,
-  SPRING_PILL,
-  SPRING_SNAPPY,
+    SPRING_SNAPPY,
   isTestEnvironment,
   triggerHaptic,
 } from "@/lib/motion";
@@ -53,7 +52,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
 
   const showQuickSearchBar =
     Boolean(onDirectAction) &&
-    (pathname === "/" || pathname.startsWith("/log"));
+    pathname.startsWith("/log");
 
   const isItemActive = (href: string) => {
     if (href === "/") {
@@ -65,7 +64,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
   return (
     <div
       style={{ viewTransitionName: "bottom-chrome" }}
-      className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-40 pointer-events-none lg:hidden bg-gradient-to-t from-background/92 via-background/55 to-transparent pt-5"
+      className="mobile-bottom-chrome fixed bottom-0 left-0 right-0 z-40 pointer-events-none lg:hidden"
     >
       {/* Persistent Quick Search Strip on Dashboard & Food Log */}
       <AnimatePresence initial={false}>
@@ -148,13 +147,13 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
       </AnimatePresence>
 
       {/* Floating Smoked Liquid Glass Navigation Capsule */}
-      <div className="pb-[max(0.6rem,env(safe-area-inset-bottom))] pt-1 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] sm:px-6">
+      <div className="pointer-events-auto bg-card border-t border-border pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]">
         <nav
           data-testid="bottom-nav"
           aria-label="Bottom Navigation"
-          className="pointer-events-auto max-w-2xl mx-auto bg-surface-card border border-border surface-floating-bar rounded-full"
+          className="max-w-2xl mx-auto"
         >
-          <div className="h-[62px] px-2.5 sm:px-4 flex items-center justify-between gap-1">
+          <div className="h-[68px] px-1 flex items-center justify-between">
           {/* Left Nav items */}
           <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
             {NAV_ITEMS_LEFT.map((item) => {
@@ -173,22 +172,14 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    {active && (
-                      <motion.span
-                        layoutId="bottom-nav-active-pill"
-                        transition={SPRING_PILL}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-foreground/14 border border-border-focus liquid-glass-active-pill"
-                      />
-                    )}
                     <Icon
                       aria-hidden="true"
-                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-200 ${
-                        active ? "stroke-[2.25] scale-110" : "stroke-[1.75]"
+                      className={`relative z-10 w-[22px] h-[22px] transition-transform duration-200 ${
+                        active ? "stroke-[2.5]" : "stroke-[1.75]"
                       }`}
                     />
                   </span>
-                  <span className="text-[10px] sm:text-[11px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>
@@ -205,10 +196,10 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
               whileHover={{ scale: 1.05, y: -1.5 }}
               whileTap={{ scale: 0.93 }}
               transition={SPRING_SNAPPY}
-              className="group touch-target w-11 h-11 rounded-full liquid-pill-primary flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+              className="group touch-target w-12 h-12 rounded-full bg-white text-black flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
             >
               <Plus
-                className="w-5 h-5 stroke-[2.5] transition-transform duration-300 group-hover:rotate-90"
+                className="w-6 h-6 stroke-[2.25] transition-transform duration-300 group-hover:rotate-90"
                 aria-hidden="true"
               />
             </motion.button>
@@ -232,22 +223,14 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-current={active ? "page" : undefined}
                 >
                   <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
-                    {active && (
-                      <motion.span
-                        layoutId="bottom-nav-active-pill"
-                        transition={SPRING_PILL}
-                        aria-hidden="true"
-                        className="absolute inset-0 rounded-full bg-foreground/14 border border-border-focus liquid-glass-active-pill"
-                      />
-                    )}
                     <Icon
                       aria-hidden="true"
-                      className={`relative z-10 w-[19px] h-[19px] transition-transform duration-200 ${
-                        active ? "stroke-[2.25] scale-110" : "stroke-[1.75]"
+                      className={`relative z-10 w-[22px] h-[22px] transition-transform duration-200 ${
+                        active ? "stroke-[2.5]" : "stroke-[1.75]"
                       }`}
                     />
                   </span>
-                  <span className="text-[10px] sm:text-[11px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>

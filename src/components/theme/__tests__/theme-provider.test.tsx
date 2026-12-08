@@ -91,9 +91,10 @@ describe('ThemeProvider', () => {
 
     // 2. Verify BottomNav uses semantic tokens
     const bottomNav = screen.getByTestId('bottom-nav');
-    expect(bottomNav.className).toContain('bg-surface-card');
-    expect(bottomNav.className).toContain('border-border');
-    expect(bottomNav.className).not.toMatch(/#1[26B][0-9A-Fa-f]{4}/);
+    const bottomBar = bottomNav.parentElement as HTMLElement;
+    expect(bottomBar.className).toContain('bg-card');
+    expect(bottomBar.className).toContain('border-border');
+    expect(bottomBar.className).not.toMatch(/#1[26B][0-9A-Fa-f]{4}/);
 
     // 3. Verify QuickActionDock uses semantic tokens
     const quickDock = screen.getByTestId('quick-action-dock');
