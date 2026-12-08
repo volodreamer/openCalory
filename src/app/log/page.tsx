@@ -9,7 +9,8 @@ import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives'
 import { useLoggerStore } from '@/stores/logger-store';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import { runViewTransition, triggerHaptic } from '@/lib/motion';
-import { ChevronLeft, ChevronRight, Calendar, RotateCcw } from 'lucide-react';
+import { ChevronLeft, ChevronRight, RotateCcw } from 'lucide-react';
+import { MfLogWeekSummary } from '@/components/log/mf-log-header';
 
 function getTodayIsoDate(): string {
   const d = new Date();
@@ -98,70 +99,46 @@ export default function LogPage() {
         ? 'slide-enter-left'
         : '';
 
+  const titleText = isToday ? 'Today' : label.split(', ').slice(1).join(', ') || label;
+  const roundBtn = 'touch-target w-12 h-12 rounded-full flex items-center justify-center bg-surface-sub text-foreground shrink-0';
+
   return (
     <AppShell>
-      <PageStagger className="flex flex-col gap-5 sm:gap-6 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
-        {/* Compact Single-Row Header & Date Switcher matching Dashboard Obsidian Aesthetic */}
+      <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-        <header
-          onTouchStart={handleTouchStart}
-          onTouchEnd={handleTouchEnd}
-          className="flex items-center justify-between gap-2"
-        >
-          <div className="min-w-0 flex-1">
-            <DatePickerPopover
-              activeDate={activeDate}
-              onSelectDate={handleSelectDate}
-              align="left"
-              trigger={
-                <button
-                  type="button"
-                  title="Choose date"
-                  className="tactile-press inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground hover:text-foreground transition-colors tabular-nums"
-                >
-                  <Calendar className="w-3 h-3 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span suppressHydrationWarning className="truncate">{label}</span>
+          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-4 space-y-4">
+            <header onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="flex items-center justify-between gap-2">
+              <div className="min-w-0 flex-1">
+                <DatePickerPopover
+                  activeDate={activeDate}
+                  onSelectDate={handleSelectDate}
+                  align="left"
+                  trigger={
+                    <button type="button" title="Choose date" aria-label={`Choose date (${label})`} className="text-left max-w-full">
+                      <h1 suppressHydrationWarning className="mf-display text-[1.875rem] leading-none text-foreground truncate">{titleText}</h1>
+                    </button>
+                  }
+                />
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                {!isToday && (
+                  <button type="button" onClick={handleToday} aria-label="Today" className={roundBtn}>
+                    <RotateCcw className="w-5 h-5" aria-hidden="true" />
+                  </button>
+                )}
+                <button type="button" onClick={handlePrevDay} aria-label="Previous day" className={roundBtn}>
+                  <ChevronLeft className="w-5 h-5" />
                 </button>
-              }
-            />
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight mt-0.5 truncate">
-              Food Log
-            </h1>
+                <button type="button" onClick={handleNextDay} aria-label="Next day" className={roundBtn}>
+                  <ChevronRight className="w-5 h-5" />
+                </button>
+                <SettingsHeaderLink className="!w-12 !h-12" />
+              </div>
+            </header>
+            <MfLogWeekSummary activeDate={activeDate} onSelectDate={handleSelectDate} />
           </div>
-
-          <div className="flex items-center gap-1.5 shrink-0">
-            {!isToday && (
-              <button
-                type="button"
-                onClick={handleToday}
-                className="touch-target px-3 min-h-[36px] py-1.5 rounded-full text-[11px] font-semibold liquid-pill-glass text-foreground flex items-center gap-1"
-              >
-                <RotateCcw className="w-3 h-3" aria-hidden="true" />
-                <span>Today</span>
-              </button>
-            )}
-            <button
-              type="button"
-              onClick={handlePrevDay}
-              aria-label="Previous day"
-              className="touch-target w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center liquid-pill-glass text-muted-foreground hover:text-foreground shrink-0"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={handleNextDay}
-              aria-label="Next day"
-              className="touch-target w-10 h-10 sm:w-9 sm:h-9 rounded-full flex items-center justify-center liquid-pill-glass text-muted-foreground hover:text-foreground shrink-0"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
-            <SettingsHeaderLink />
-          </div>
-        </header>
         </StaggerItem>
 
-        {/* Meal Slots View with Daily Consumed & Copy Yesterday */}
         <StaggerItem
           key={`log-date-${activeDate}`}
           style={{ viewTransitionName: 'date-stage' }}

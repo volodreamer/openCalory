@@ -5,7 +5,6 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, generateId } from '@/lib/db/opencalory-db';
 import { getTodayIsoDate, useLoggerStore } from '@/stores/logger-store';
 import { copyLogsFromDate, foodLogEntriesToRecipeIngredients, offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { CopyFromDateDrawer } from './copy-from-date-drawer';
 import {
@@ -16,24 +15,13 @@ import {
   cloneEntrySnapshot,
   useDiaryViewMode,
 } from './diary-entries-view';
+import { MfEntryCard, MfHourlyTimeline } from './mf-hourly-timeline';
 import { RecipeBuilderModal } from '@/components/recipes/recipe-builder-modal';
 import { triggerHaptic } from '@/lib/motion';
-import type { CustomRecipe, CustomRecipeIngredient, FoodLogEntry, UserGoals } from '@/types/nutrition';
+import type { CustomRecipe, CustomRecipeIngredient, FoodLogEntry } from '@/types/nutrition';
 import { Plus, RotateCcw, Trash2, Check, CopyPlus, Calendar, ChefHat, CheckSquare, X } from 'lucide-react';
 
 const nowMs = () => Date.now();
-
-const FALLBACK_GOALS: UserGoals = {
-  id: 'active',
-  dailyCalories: 2000,
-  proteinG: 150,
-  carbsG: 200,
-  fatG: 65,
-  fiberG: 30,
-  micronutrientTargets: { ...DEFAULT_RDA_MICROS },
-  mealSlots: [],
-  updatedAt: 0,
-};
 
 export function MealSlotsView() {
   const activeDate = useLoggerStore((s) => s.activeDate);
@@ -62,23 +50,11 @@ export function MealSlotsView() {
   const todayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(activeDate).toArray(), [activeDate]);
   const yesterdayDate = offsetIsoDate(activeDate, -1);
   const yesterdayLogs = useLiveQuery(() => db.foodLogs.where('date').equals(yesterdayDate).toArray(), [yesterdayDate]);
-  const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
 
-  const activeGoals = useMemo(() => resolveGoalsForDate(userGoals ?? FALLBACK_GOALS, activeDate), [userGoals, activeDate]);
   const logs = useMemo(() => todayLogs ?? [], [todayLogs]);
   const sortedLogs = useMemo(() => [...logs].sort((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0)), [logs]);
   const yesterdayEntries = yesterdayLogs ?? [];
 
-  let totalCalories = 0, totalProtein = 0, totalCarbs = 0, totalFat = 0, totalFiber = 0;
-  for (const entry of logs) {
-    if (!entry.nutritionSnapshot) continue;
-    totalCalories += Number(entry.nutritionSnapshot.calories) || 0;
-    totalProtein += Number(entry.nutritionSnapshot.protein) || 0;
-    totalCarbs += Number(entry.nutritionSnapshot.carbs) || 0;
-    totalFat += Number(entry.nutritionSnapshot.fat) || 0;
-    totalFiber += Number(entry.nutritionSnapshot.fiber) || 0;
-  }
-  const remainingCal = Math.round(activeGoals.dailyCalories - totalCalories);
 
   const isSelectMode = selectionState.date === activeDate && selectionState.active;
   const selectedIdSet = useMemo(
@@ -228,73 +204,16 @@ export function MealSlotsView() {
     }
   };
 
-  const macroProgressRows = [
-    { label: 'Protein', total: totalProtein, target: activeGoals.proteinG, cls: 'progress-protein', textCls: 'text-[var(--macro-protein)]' },
-    { label: 'Fat', total: totalFat, target: activeGoals.fatG, cls: 'progress-fat', textCls: 'text-[var(--macro-fat)]' },
-    { label: 'Carbs', total: totalCarbs, target: activeGoals.carbsG, cls: 'progress-carbs', textCls: 'text-[var(--macro-carbs)]' },
-  ];
 
   const showToolbarActions = !isSelectMode && (sortedLogs.length > 0 || diaryViewMode === 'meals');
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-12 gap-5 lg:gap-6 items-start animate-card-enter">
-      <aside
-        aria-label="Daily nutrition totals"
-        className="md:col-span-5 lg:col-span-4 md:sticky md:top-[max(1.5rem,env(safe-area-inset-top))] bg-card border border-border/50 rounded-2xl p-4 sm:p-5 grid grid-cols-1 gap-4"
-      >
-        <div className="space-y-3">
-          <div className="flex items-start justify-between gap-2">
-            <div>
-              <span className="text-xs text-muted-foreground font-medium">Daily Consumed</span>
-              <div className="text-2xl sm:text-3xl font-bold tabular-nums text-foreground mt-0.5">
-                {Math.round(totalCalories).toLocaleString()}{' '}
-                <span className="text-xs font-normal text-muted-foreground">/ {activeGoals.dailyCalories.toLocaleString()} kcal</span>
-              </div>
-            </div>
-            <span className={`text-xs font-semibold tabular-nums px-2.5 py-1 rounded-full bg-surface-sub shrink-0 ${remainingCal < 0 ? 'text-[var(--neutral-over)]' : 'text-[var(--macro-calories)]'}`}>
-              {remainingCal < 0 ? `+${Math.abs(remainingCal).toLocaleString()} surplus` : `${remainingCal.toLocaleString()} left`}
-            </span>
-          </div>
-          <progress
-            className="macro-progress progress-calories w-full h-2 block"
-            max={Math.max(1, activeGoals.dailyCalories)}
-            value={Math.min(activeGoals.dailyCalories, Math.max(0, Math.round(totalCalories)))}
-            aria-label="Daily calorie progress"
-          />
-        </div>
+    <div className="space-y-3 animate-card-enter">
 
-        <div className="space-y-3 md:pt-3 md:border-t md:border-border/60">
-          <div className="grid grid-cols-3 md:grid-cols-1 gap-2.5 sm:gap-3.5 md:gap-3">
-            {macroProgressRows.map((m) => (
-              <div key={m.label} className="flex flex-col items-center text-center gap-1.5 min-w-0 md:grid md:grid-cols-[1fr_auto] md:items-baseline md:text-left md:gap-x-2 md:gap-y-1.5">
-                <span className="order-1 text-xs text-muted-foreground font-medium">{m.label}</span>
-                <progress
-                  className={`order-2 md:order-3 md:col-span-2 macro-progress ${m.cls} w-full h-1.5 block`}
-                  max={Math.max(1, m.target)}
-                  value={Math.min(m.target, Math.max(0, Math.round(m.total)))}
-                  aria-label={`${m.label} progress`}
-                />
-                <span className={`order-3 md:order-2 text-[11px] sm:text-xs font-semibold tabular-nums ${m.textCls} whitespace-nowrap md:text-right`}>
-                  {Math.round(m.total)}
-                  <span className="text-[11px] text-muted-foreground font-normal">/{m.target}g</span>
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="flex items-center justify-between pt-2.5 border-t border-border/60 text-xs tabular-nums">
-            <span className="text-muted-foreground">Fiber</span>
-            <span className="font-semibold text-[var(--macro-fiber)]">
-              {Math.round(totalFiber)}g <span className="text-muted-foreground font-normal">/ {activeGoals.fiberG}g</span>
-            </span>
-          </div>
-        </div>
-      </aside>
-
-      <section aria-labelledby="food-log-entries-heading" className="md:col-span-7 lg:col-span-8 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
-          <div className="flex items-baseline gap-2">
-            <h2 id="food-log-entries-heading" className="text-base font-bold tracking-tight text-foreground">Logged Entries</h2>
+      <section aria-labelledby="food-log-entries-heading" className="space-y-3">
+        <div className="flex items-center gap-2 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="sr-only">
+            <h2 id="food-log-entries-heading" className="sr-only">Logged Entries</h2>
             {sortedLogs.length > 0 && (
               <span className="text-xs font-medium text-muted-foreground tabular-nums">
                 {sortedLogs.length} {sortedLogs.length === 1 ? 'item' : 'items'}
@@ -302,7 +221,7 @@ export function MealSlotsView() {
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-2 shrink-0 [&>*]:shrink-0 [&>button]:whitespace-nowrap">
             {copyFeedback && (
               <span className="animate-check-pop text-[11px] text-[var(--macro-carbs)] flex items-center gap-1 font-semibold">
                 <Check className="w-3.5 h-3.5" aria-hidden="true" />
@@ -370,6 +289,54 @@ export function MealSlotsView() {
 
         {todayLogs === undefined ? (
           <FoodRowSkeleton count={3} />
+        ) : diaryViewMode === 'timeline' ? (
+          <>
+            {sortedLogs.length === 0 && (
+              <div className="mf-card px-4 py-3.5 flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm text-muted-foreground">No entries yet. Tap + next to an hour or search below.</p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => { triggerHaptic(6); setIsCopyDrawerOpen(true); }}
+                    className="touch-target tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub text-xs font-semibold text-foreground"
+                  >
+                    <Calendar className="w-3.5 h-3.5" aria-hidden="true" />
+                    <span>Copy From Date</span>
+                  </button>
+                  {yesterdayEntries.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={handleCopyYesterday}
+                      aria-label="Copy Yesterday"
+                      className="touch-target tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-surface-sub text-xs font-semibold text-foreground"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>Copy Yesterday ({yesterdayEntries.length})</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            <MfHourlyTimeline
+              entries={sortedLogs}
+              isSelectMode={isSelectMode}
+              onAdd={() => openSheet('search')}
+              renderEntry={(entry) => (
+                <MfEntryCard
+                  key={entry.id}
+                  entry={entry}
+                  isExpanded={!isSelectMode && expandedEntryId === entry.id}
+                  isSelectMode={isSelectMode}
+                  isSelected={isSelectMode && selectedIdSet.has(entry.id)}
+                  onToggleExpand={() => setExpandedEntryId((prev) => (prev === entry.id ? null : entry.id))}
+                  onToggleSelect={() => handleToggleEntrySelection(entry.id)}
+                  onEdit={() => setEditingEntry(entry)}
+                  onDuplicate={() => void handleDuplicateEntry(entry)}
+                  onDelete={() => void handleDeleteEntry(entry)}
+                />
+              )}
+            />
+          </>
         ) : (
           <DiaryEntriesView
             entries={sortedLogs}
