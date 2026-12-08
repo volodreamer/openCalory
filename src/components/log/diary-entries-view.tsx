@@ -401,7 +401,7 @@ export function DiaryEntriesView({
   }
 
   return (
-    <div data-testid="diary-meals-view" className="space-y-3">
+    <div data-testid="diary-meals-view" data-no-day-swipe className="space-y-3">
       {MEAL_CATEGORIES.map((category) => {
         const bucket = grouped[category.id];
         const roundedKcal = Math.round(bucket.calories);

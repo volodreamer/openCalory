@@ -49,6 +49,7 @@ export default function LogPage() {
   const dateDirection = useLoggerStore((s) => s.dateDirection);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
   const touchStartX = useRef<number | null>(null);
+  const touchStartY = useRef(0);
 
   const { label, isToday } = formatDisplayDate(activeDate);
 
@@ -78,16 +79,26 @@ export default function LogPage() {
     });
   };
 
+  // Swipe anywhere on the page to change day, like MacroFactor. Only clearly sideways
+  // swipes count, so vertical scrolling and horizontally scrolling rows are left alone.
   const handleTouchStart = (e: React.TouchEvent) => {
-    touchStartX.current = e.touches[0]?.clientX ?? null;
+    const t = e.touches[0];
+    const target = e.target as HTMLElement | null;
+    if (!t || target?.closest('[data-no-day-swipe], input, textarea, select, [role="dialog"]')) {
+      touchStartX.current = null;
+      return;
+    }
+    touchStartX.current = t.clientX;
+    touchStartY.current = t.clientY;
   };
 
   const handleTouchEnd = (e: React.TouchEvent) => {
     if (touchStartX.current === null) return;
-    const endX = e.changedTouches[0]?.clientX ?? touchStartX.current;
-    const dx = endX - touchStartX.current;
+    const end = e.changedTouches[0];
+    const dx = (end?.clientX ?? touchStartX.current) - touchStartX.current;
+    const dy = (end?.clientY ?? touchStartY.current) - touchStartY.current;
     touchStartX.current = null;
-    if (Math.abs(dx) < 48) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
     if (dx > 0) handlePrevDay();
     else handleNextDay();
   };
@@ -104,10 +115,11 @@ export default function LogPage() {
 
   return (
     <AppShell>
+      <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="min-h-[100dvh]">
       <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
           <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-4 space-y-4">
-            <header onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="flex items-center justify-between gap-2">
+            <header className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <DatePickerPopover
                   activeDate={activeDate}
@@ -147,6 +159,7 @@ export default function LogPage() {
           <MealSlotsView />
         </StaggerItem>
       </PageStagger>
+      </div>
     </AppShell>
   );
 }

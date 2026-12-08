@@ -211,7 +211,7 @@ export function MealSlotsView() {
     <div className="space-y-3 animate-card-enter">
 
       <section aria-labelledby="food-log-entries-heading" className="space-y-3">
-        <div className="flex items-center gap-2 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div data-no-day-swipe className="flex items-center gap-2 -mx-4 px-4 sm:mx-0 sm:px-0 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           <div className="sr-only">
             <h2 id="food-log-entries-heading" className="sr-only">Logged Entries</h2>
             {sortedLogs.length > 0 && (
