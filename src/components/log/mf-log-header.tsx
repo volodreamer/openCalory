@@ -29,29 +29,29 @@ function mondayOf(iso: string): string {
 
 const fmt = (n: number) => String(Math.round(n));
 
-/** A day capsule whose outline fills up like MacroFactor's calorie progress ring. */
+/*
+ * A day capsule drawn in one SVG so shape and text scale together, matching MacroFactor's
+ * proportions (74×113). The blue outline shows calorie progress, starting at the top centre
+ * and running clockwise.
+ */
+const CAPSULE_PATH = 'M37 1.75 A35.25 35.25 0 0 1 72.25 37 V76 A35.25 35.25 0 0 1 1.75 76 V37 A35.25 35.25 0 0 1 37 1.75 Z';
+
 function DayPill({ iso, pct, selected, isToday, onSelect }: { iso: string; pct: number; selected: boolean; isToday: boolean; onSelect: () => void }) {
   const [y, m, d] = iso.split('-').map(Number);
-  const date = new Date(y, m - 1, d);
-  const weekday = date.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+  const weekday = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+  const progress = Math.max(0, Math.min(100, pct));
   return (
-    <button
-      type="button"
-      onClick={onSelect}
-      aria-label={`Select ${iso}`}
-      aria-pressed={selected}
-      className="relative w-full h-[3.9rem] flex flex-col items-center justify-center"
-    >
-      <svg viewBox="0 0 40 62" preserveAspectRatio="none" className="absolute inset-0 w-full h-full" aria-hidden="true">
-        <rect x="1.25" y="1.25" width="37.5" height="59.5" rx="18.75" fill={selected ? '#4a4a4a' : 'transparent'} stroke="#4a4a4a" strokeWidth="2.5" vectorEffect="non-scaling-stroke" />
-        {pct > 0 && (
-          <rect x="1.25" y="1.25" width="37.5" height="59.5" rx="18.75" fill="none" stroke="var(--macro-calories)" strokeWidth="2.5"
-            pathLength={100} strokeDasharray={`${Math.min(100, pct)} 100`} strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+    <button type="button" onClick={onSelect} aria-label={`Select ${iso}`} aria-pressed={selected} className="block w-full">
+      <svg viewBox="0 0 74 113" className="block w-full h-auto overflow-visible" aria-hidden="true">
+        <path d={CAPSULE_PATH} fill={selected ? '#4b4b4b' : 'none'} stroke={selected ? 'none' : '#4a4a4a'} strokeWidth="3.5" />
+        {progress > 0 && (
+          <path d={CAPSULE_PATH} fill="none" stroke="var(--macro-calories)" strokeWidth="3.5" strokeLinecap="round"
+            pathLength={100} strokeDasharray={`${progress} 100`} className="transition-[stroke-dasharray] duration-500" />
         )}
+        <text x="37" y="52" textAnchor="middle" fontSize="27" fill="#ffffff" className="tabular-nums">{d}</text>
+        <text x="37" y="82" textAnchor="middle" fontSize="20" fill={selected ? '#cfcfcf' : '#a3a3a3'}>{weekday}</text>
+        {isToday && <circle cx="37" cy="99" r="3.5" fill="#ffffff" />}
       </svg>
-      <span className="relative text-[1.125rem] leading-none text-foreground tabular-nums">{d}</span>
-      <span className={`relative text-[0.875rem] mt-1 ${selected ? 'text-foreground' : 'text-muted-foreground'}`}>{weekday}</span>
-      <span className={`relative w-1 h-1 rounded-full mt-0.5 ${isToday ? 'bg-foreground' : 'bg-transparent'}`} aria-hidden="true" />
     </button>
   );
 }
@@ -89,8 +89,8 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
   ];
 
   return (
-    <div className="space-y-3">
-      <div className="grid grid-cols-7 gap-2.5">
+    <div className="space-y-2.5">
+      <div className="grid grid-cols-7 gap-3">
         {days.map((d) => (
           <DayPill
             key={d.iso}
@@ -104,12 +104,12 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
       </div>
       <div className="grid grid-cols-[1.3fr_1fr_1fr_1fr] gap-2" aria-label="Selected day totals">
         {macros.map((m) => (
-          <div key={m.key} className="min-w-0 space-y-1.5">
+          <div key={m.key} className="min-w-0 space-y-1">
             <div className="text-[0.8125rem] text-foreground tabular-nums whitespace-nowrap">
-              {m.label ? <span className="font-bold mr-0.5">{m.label}</span> : <Flame className="inline w-3.5 h-3.5 mr-0.5 -mt-0.5 align-middle" aria-label="calories" />}
+              {m.label ? <span className="font-bold mr-1">{m.label}</span> : <Flame className="inline w-3.5 h-3.5 mr-0.5 -mt-0.5 align-middle" aria-label="calories" />}
               {fmt(m.value)} / {fmt(m.target)}
             </div>
-            <div className="h-1.5 bg-surface-sub overflow-hidden">
+            <div className="h-[5px] bg-surface-sub overflow-hidden">
               <div className="h-full transition-[width] duration-500" style={{ width: `${m.target > 0 ? Math.min(100, (m.value / m.target) * 100) : 0}%`, backgroundColor: m.color }} />
             </div>
           </div>
