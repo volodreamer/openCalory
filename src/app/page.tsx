@@ -14,7 +14,7 @@ import { kgToLb, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import type { DayNutritionPoint } from '@/components/dashboard/macro-bento-grid';
 import type { LoggedDayDot } from '@/components/dashboard/habits-analytics-grid';
-import { WeeklyNutritionHero } from '@/components/dashboard/mf/weekly-nutrition-hero';
+import { WeeklyNutritionHero, type EnergyDay } from '@/components/dashboard/mf/weekly-nutrition-hero';
 import { MfHabitGrid, MfMetricCard, MfRowLink, MfSectionHeader, MfSparkline, MfTargetBar } from '@/components/dashboard/mf/mf-cards';
 import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
 import { AppShell } from '@/components/shell/app-shell';
@@ -269,6 +269,14 @@ export default function HomePage() {
     .filter((w) => w.date <= activeDate)
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? 0) - (b.createdAt ?? 0))
     .slice(-7);
+  const tdeeByDate = new Map(adaptive.tdeeSeries.map((p) => [p.date, p.observedTdee]));
+  const energyDays: EnergyDay[] = thirtyDayDots.map((d) => ({
+    date: d.date,
+    calories: d.calories ?? 0,
+    logged: d.hasLogs,
+    target: d.targetCalories ?? 0,
+    expenditure: tdeeByDate.get(d.date) ?? null,
+  }));
   const weighInDates = new Set(safeWeightLogs.map((w) => w.date));
   const weighInGrid = thirtyDayDots.map((d) => ({ date: d.date, level: (weighInDates.has(d.date) ? 2 : 0) as 0 | 1 | 2 }));
   const foodLogGrid = thirtyDayDots.map((d) => ({
@@ -340,7 +348,7 @@ export default function HomePage() {
             </header>
 
             <div key={`hero-${activeDate}`} className={dateSlideClass}>
-              <WeeklyNutritionHero summary={summary} weeklyDays={calendarWeekDays} onSelectDate={(iso) => navigateDate(iso)} />
+              <WeeklyNutritionHero summary={summary} weeklyDays={calendarWeekDays} energyDays={energyDays} onSelectDate={(iso) => navigateDate(iso)} />
             </div>
           </div>
         </StaggerItem>

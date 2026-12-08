@@ -340,9 +340,9 @@ describe('AppShell', () => {
     expect(settingsLink).toHaveAttribute('href', '/settings');
   });
 
-  it('renders top-right Settings link (/settings) on /, /log, and /recipes headers and keeps Quick Search Strip only on /log', () => {
+  it('renders top-right Settings link (/settings) on /, /log, and /recipes headers and keeps Quick Search Strip only on / and /log', () => {
     const pages = [
-      { name: 'Dashboard', node: <HomePage />, path: '/', hasSearchStrip: false },
+      { name: 'Dashboard', node: <HomePage />, path: '/', hasSearchStrip: true },
       { name: 'Food Log', node: <LogPage />, path: '/log', hasSearchStrip: true },
       { name: 'Recipes', node: <RecipesPage />, path: '/recipes', hasSearchStrip: false },
     ];

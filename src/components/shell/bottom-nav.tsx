@@ -52,7 +52,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
 
   const showQuickSearchBar =
     Boolean(onDirectAction) &&
-    pathname.startsWith("/log");
+    (pathname === "/" || pathname.startsWith("/log"));
 
   const isItemActive = (href: string) => {
     if (href === "/") {
@@ -76,8 +76,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.34, ease: EASE_EXPRESSIVE }}
           >
-            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2.5 pointer-events-auto">
-              <div className="liquid-input-well surface-floating-bar rounded-full h-12 px-3 flex items-center gap-1.5">
+            <div className="bg-background pt-2.5 pointer-events-auto">
+            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2.5 flex items-center gap-2.5">
+              <div className="flex-1 min-w-0 rounded-full h-14 pl-4 pr-2 bg-[#2a2a2a] flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -88,10 +89,10 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                 className="tactile-press flex-1 flex items-center gap-2.5 text-left text-muted-foreground hover:text-foreground transition-colors h-full min-w-0 group px-1.5"
               >
                 <Search
-                  className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover:scale-110"
+                  className="w-5 h-5 text-foreground shrink-0 transition-transform duration-200 group-hover:scale-110"
                   aria-hidden="true"
                 />
-                <span className="text-sm font-medium truncate">
+                <span className="text-[1.0625rem] truncate">
                   Search for a food
                 </span>
               </button>
@@ -118,11 +119,13 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   aria-label="Open barcode camera"
                   className="touch-target tactile-press min-w-[44px] min-h-[44px] sm:min-w-0 sm:px-3 sm:h-8 rounded-full flex items-center justify-center gap-1.5 text-muted-foreground hover:text-foreground hover:bg-surface-sub"
                 >
-                  <ScanBarcode className="w-4 h-4" aria-hidden="true" />
+                  <ScanBarcode className="w-5 h-5 text-foreground" aria-hidden="true" />
                   <span className="hidden sm:inline text-[11px] font-medium">
                     Barcode
                   </span>
                 </button>
+              </div>
+            </div>
                 {!isLocalOnly && (
                   <button
                     type="button"
@@ -131,15 +134,11 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                       onDirectAction("ai-scan");
                     }}
                     aria-label="Open photo scanner"
-                    className="touch-target tactile-press min-w-[44px] min-h-[44px] sm:min-w-0 sm:px-3 sm:h-8 rounded-full flex items-center justify-center gap-1.5 text-foreground hover:bg-surface-sub"
+                    className="touch-target tactile-press w-14 h-14 shrink-0 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground"
                   >
-                    <Sparkles className="w-4 h-4" aria-hidden="true" />
-                    <span className="hidden sm:inline text-[11px] font-semibold">
-                      AI Scan
-                    </span>
+                    <Sparkles className="w-5 h-5" aria-hidden="true" />
                   </button>
                 )}
-              </div>
             </div>
             </div>
           </motion.div>
