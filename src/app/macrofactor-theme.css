@@ -2,9 +2,10 @@
  * MacroFactor-style skin (dark mode).
  * Kept in its own file so upstream openCalory updates merge cleanly:
  * it only overrides design tokens and a few surface classes from globals.css.
+ * Scoped to html[data-ui] != "classic", so Settings → Interface → Classic restores the original look.
  */
 
-:root:not(.light) {
+html:not([data-ui="classic"]):not(.light) {
   --background: #141414;
   --foreground: #ffffff;
   --card: #1f1f1f;
@@ -82,32 +83,32 @@
   --scrollbar-thumb: #3a3a3a;
 }
 
-:root:not(.light) .bg-card,
-:root:not(.light) .bg-surface-card {
+html:not([data-ui="classic"]):not(.light) .bg-card,
+html:not([data-ui="classic"]):not(.light) .bg-surface-card {
   border-color: transparent;
 }
 
-:root:not(.light) .liquid-input-well,
-:root:not(.light) .surface-floating-bar {
+html:not([data-ui="classic"]):not(.light) .liquid-input-well,
+html:not([data-ui="classic"]):not(.light) .surface-floating-bar {
   background-color: #262626;
   border-color: transparent;
 }
 
-:root:not(.light) .surface-glass-pill,
-:root:not(.light) .liquid-pill-glass {
+html:not([data-ui="classic"]):not(.light) .surface-glass-pill,
+html:not([data-ui="classic"]):not(.light) .liquid-pill-glass {
   background-color: #333333;
   border-color: transparent;
 }
 
-:root:not(.light) .liquid-glass-active-pill {
+html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
   background-image: none;
   box-shadow: none;
 }
 
 /* Flat cards don't lift on hover */
 @media (hover: hover) {
-  :root:not(.light) .liquid-pill-glass:hover:not(:disabled),
-  :root:not(.light) .liquid-pill-primary:hover:not(:disabled) {
+  html:not([data-ui="classic"]):not(.light) .liquid-pill-glass:hover:not(:disabled),
+  html:not([data-ui="classic"]):not(.light) .liquid-pill-primary:hover:not(:disabled) {
     transform: none;
     filter: none;
   }

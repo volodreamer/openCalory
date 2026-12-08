@@ -2,6 +2,8 @@
 
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
+import { ClassicLogPage } from '@/components/classic/classic-log-page';
+import { useUiStyle } from '@/lib/ui-style';
 import Link from 'next/link';
 import { MealSlotsView } from '@/components/log/meal-slots-view';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
@@ -47,6 +49,11 @@ function formatDisplayDate(iso: string): { label: string; isToday: boolean } {
 }
 
 export default function LogPage() {
+  const [uiStyle] = useUiStyle();
+  return uiStyle === 'classic' ? <ClassicLogPage /> : <MfLogPage />;
+}
+
+function MfLogPage() {
   const activeDate = useLoggerStore((s) => s.activeDate);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
   const touchStartX = useRef<number | null>(null);

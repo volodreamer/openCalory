@@ -18,6 +18,8 @@ import { WeeklyNutritionHero, type EnergyDay } from '@/components/dashboard/mf/w
 import { MfHabitGrid, MfMetricCard, MfRowLink, MfSectionHeader, MfSparkline, MfTargetBar } from '@/components/dashboard/mf/mf-cards';
 import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
 import { AppShell } from '@/components/shell/app-shell';
+import { ClassicHomePage } from '@/components/classic/classic-home-page';
+import { useUiStyle } from '@/lib/ui-style';
 import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
 import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import {
@@ -87,6 +89,11 @@ function computeRollingWeeklySummary(logs: FoodLogEntry[], goals: UserGoals) {
 }
 
 export default function HomePage() {
+  const [uiStyle] = useUiStyle();
+  return uiStyle === 'classic' ? <ClassicHomePage /> : <MfHomePage />;
+}
+
+function MfHomePage() {
   const activeDate = useLoggerStore((s) => s.activeDate);
   const setActiveDate = useLoggerStore((s) => s.setActiveDate);
   const openSheet = useLoggerStore((s) => s.openSheet);

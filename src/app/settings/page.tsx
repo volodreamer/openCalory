@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
+import { InterfaceStylePicker } from "@/components/theme/interface-style-picker";
+import { useUiStyle } from "@/lib/ui-style";
 import { BackupPanel } from "@/components/settings/backup-panel";
 import { GoalsCalculatorForm } from "@/components/settings/goals-calculator-form";
 import { AiHealthStatusCard } from "@/components/settings/ai-health-status-card";
@@ -26,6 +28,7 @@ type SettingsSectionTab = "targets" | "integrations" | "data";
 export default function SettingsPage() {
   const [activeTab, setActiveTab] = useState<SettingsSectionTab>("targets");
   const { isLocalOnly } = useLocalOnlyConfig();
+  const [uiStyle] = useUiStyle();
 
   const handleBack = (e: React.MouseEvent<HTMLAnchorElement>) => {
     triggerHaptic(8);
@@ -146,11 +149,15 @@ export default function SettingsPage() {
                       Theme &amp; Appearance
                     </h2>
                     <p className="text-xs text-muted-foreground">
-                      Dark, light, or match system
+                      {uiStyle === "classic" ? "Dark, light, or match system" : "MacroFactor style is dark-only for now"}
                     </p>
                   </div>
                 </div>
-                <ThemeSwitcher />
+                {uiStyle === "classic" && <ThemeSwitcher />}
+              </div>
+              <div className="pt-1 space-y-2">
+                <h3 className="text-xs font-semibold text-muted-foreground">Interface</h3>
+                <InterfaceStylePicker />
               </div>
             </section>
 
