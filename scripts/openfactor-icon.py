@@ -1,4 +1,4 @@
-"""Draw the OpenFactor app icon (M over a pill-shaped O on black) as SVG, then render PNGs.
+"""Draw the OpenFactor app icon (pill-shaped O over F on black) as SVG, then render PNGs.
 
 Usage: python3 openfactor-icon.py <out_dir>
 """
@@ -10,28 +10,39 @@ from playwright.async_api import async_playwright
 
 
 def icon_svg(scale: float = 1.0, rounded: bool = False) -> str:
-    """512x512 SVG. `scale` shrinks the M/O mark (maskable icons need a safe zone)."""
-    # Geometric block M (own drawing, not a font) in a 260x170 box starting at (0, 0).
-    m = [(0, 170), (0, 0), (58, 0), (130, 86), (202, 0), (260, 0), (260, 170), (204, 170),
-         (204, 84), (130, 172), (56, 84), (56, 170)]
-    m_path = 'M' + ' L'.join(f'{x},{y}' for x, y in m) + ' Z'
-    # Horizontal pill "O": outer 260x140 stadium, ring 50 thick (even-odd fill makes the hole).
-    ow, oh, ring = 260, 140, 50
-    iw, ih = ow - 2 * ring, oh - 2 * ring
+    """512x512 SVG: horizontal pill-shaped O on top of a plain geometric F, white on black.
+
+    `scale` shrinks the mark (maskable icons need a safe zone). Letterforms are drawn here,
+    not taken from any font or logo.
+    """
+    w = 252          # mark width
+    stroke = 42      # line weight for both letters
+    gap = 34
+    # O: horizontal stadium ring (even-odd fill makes the hole).
+    oh = 124
+    ih, iw = oh - 2 * stroke, w - 2 * stroke
     o_path = (
-        f'M{oh/2},0 H{ow-oh/2} A{oh/2},{oh/2} 0 0 1 {ow-oh/2},{oh} H{oh/2} A{oh/2},{oh/2} 0 0 1 {oh/2},0 Z '
-        f'M{ring+ih/2},{ring} H{ring+iw-ih/2} A{ih/2},{ih/2} 0 0 1 {ring+iw-ih/2},{ring+ih} '
-        f'H{ring+ih/2} A{ih/2},{ih/2} 0 0 1 {ring+ih/2},{ring} Z'
+        f'M{oh/2},0 H{w-oh/2} A{oh/2},{oh/2} 0 0 1 {w-oh/2},{oh} H{oh/2} A{oh/2},{oh/2} 0 0 1 {oh/2},0 Z '
+        f'M{stroke+ih/2},{stroke} H{stroke+iw-ih/2} A{ih/2},{ih/2} 0 0 1 {stroke+iw-ih/2},{stroke+ih} '
+        f'H{stroke+ih/2} A{ih/2},{ih/2} 0 0 1 {stroke+ih/2},{stroke} Z'
     )
-    block_h = 170 + 32 + oh
-    tx, ty = (512 - 260) / 2, (512 - block_h) / 2
+    # F: square-cornered stem, full-width top bar, shorter middle bar.
+    fh = 176
+    mid_y = 76
+    mid_w = 186
+    f_pts = [(0, 0), (w, 0), (w, stroke), (stroke, stroke), (stroke, mid_y), (mid_w, mid_y),
+             (mid_w, mid_y + stroke), (stroke, mid_y + stroke), (stroke, fh), (0, fh)]
+    f_path = 'M' + ' L'.join(f'{x},{y}' for x, y in f_pts) + ' Z'
+
+    block_h = oh + gap + fh
+    tx, ty = (512 - w) / 2, (512 - block_h) / 2
     bg = '<rect width="512" height="512" rx="112" fill="#000"/>' if rounded else '<rect width="512" height="512" fill="#000"/>'
     return (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">'
         f'{bg}'
         f'<g transform="translate(256 256) scale({scale}) translate(-256 -256) translate({tx} {ty})" fill="#fff">'
-        f'<path d="{m_path}"/>'
-        f'<path d="{o_path}" transform="translate(0 {170 + 32})" fill-rule="evenodd"/>'
+        f'<path d="{o_path}" fill-rule="evenodd"/>'
+        f'<path d="{f_path}" transform="translate(0 {oh + gap})"/>'
         '</g></svg>'
     )
 
