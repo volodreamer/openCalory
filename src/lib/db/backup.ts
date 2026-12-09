@@ -70,6 +70,7 @@ export const UserGoalsSchema = z.object({
   unitSystem: z.enum(['metric', 'imperial']).optional(), onboardingCompletedAt: z.number().optional(),
   onboardingDismissedAt: z.number().optional(), lastCheckInAt: z.number().optional(),
   lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(),
+  checkInWeekday: z.number().int().min(0).max(6).optional(),
   goalWeightKg: z.number().optional(), goalRatePctPerWeek: z.number().optional(), goalSetAt: z.number().optional(),
   goalHistory: z.array(z.object({
     startedAt: z.number(), endedAt: z.number().optional(), startKg: z.number(), endKg: z.number().optional(),

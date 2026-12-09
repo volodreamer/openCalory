@@ -187,3 +187,32 @@ html:not([data-ui="classic"]) [data-testid="boot-splash-overlay"] {
 html:not([data-ui="classic"]) [data-testid="boot-splash-overlay"] > div[aria-hidden="true"]:first-child {
   display: none; /* ambient glow */
 }
+
+/* ── Pull to refresh ───────────────────────────────────────────────
+   Content slides down; the title bar ([data-ptr-pin]) is counter-moved so it
+   stays put, with its band colour stretched to the screen edges. */
+html { overscroll-behavior-y: contain; }
+[data-ptr-content],
+[data-ptr-pin] { transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.ptr-dragging [data-ptr-content],
+.ptr-dragging [data-ptr-pin] { transition: none; }
+.ptr-active [data-ptr-content] { transform: translateY(var(--ptr-offset, 0px)); }
+.ptr-active [data-ptr-content] [data-ptr-pin] {
+  position: relative;
+  z-index: 20;
+  transform: translateY(calc(var(--ptr-offset, 0px) * -1));
+  background-color: var(--mf-hero-band, var(--background));
+  box-shadow: 0 0 0 100vmax var(--mf-hero-band, var(--background));
+  clip-path: inset(-100vmax -100vmax calc(-1 * var(--ptr-offset, 0px) - 16px) -100vmax);
+}
+/* The gap under the title bar is the page background, with the spinner in it. */
+.ptr-active [data-ptr-content] [data-ptr-pin]::after {
+  content: "";
+  position: absolute;
+  left: -100vmax;
+  right: -100vmax;
+  top: 100%;
+  height: calc(var(--ptr-offset, 0px) + 16px);
+  background: var(--background);
+  pointer-events: none;
+}

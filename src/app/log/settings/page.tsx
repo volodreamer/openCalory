@@ -109,7 +109,7 @@ export default function FoodLogSettingsPage() {
   return (
     <AppShell>
       <div className="pb-10">
-        <header className="mf-hero-band relative flex items-center justify-center h-16 px-4 pt-[env(safe-area-inset-top)] box-content">
+        <header data-ptr-pin className="mf-hero-band relative flex items-center justify-center h-16 px-4 pt-[env(safe-area-inset-top)] box-content">
           <Link href="/log" aria-label="Back to Food Log" className="absolute left-2 top-1/2 -translate-y-1/2 mt-[calc(env(safe-area-inset-top)/2)] p-2.5 text-foreground">
             <ChevronLeft className="w-7 h-7" aria-hidden="true" />
           </Link>

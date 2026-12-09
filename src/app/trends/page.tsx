@@ -166,7 +166,7 @@ export default function TrendsPage() {
     <AppShell>
       <PageStagger className="flex flex-col gap-5 sm:gap-6 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
         <StaggerItem>
-          <header className="flex flex-wrap items-end justify-between gap-3">
+          <header data-ptr-pin className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground">Trends</h1>
               <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">

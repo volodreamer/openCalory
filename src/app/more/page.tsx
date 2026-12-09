@@ -13,7 +13,7 @@ export default function MorePage() {
       <PageStagger className="flex flex-col gap-8 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
           <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-5">
-            <h1 className="mf-display text-[1.875rem] leading-none text-foreground">More</h1>
+            <h1 data-ptr-pin className="mf-display text-[1.875rem] leading-none text-foreground">More</h1>
           </div>
         </StaggerItem>
 

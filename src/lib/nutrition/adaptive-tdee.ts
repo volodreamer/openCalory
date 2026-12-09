@@ -49,7 +49,7 @@ const TDEE_MIN = 1000;
 const TDEE_MAX = 6000;
 const MAX_WEEKLY_SHIFT = 200;
 const MIN_TARGET_CALORIES = 500;
-const CHECK_IN_INTERVAL_MS = 7 * 24 * 60 * 60 * 1000;
+export const DEFAULT_CHECK_IN_WEEKDAY = 1; // Monday
 const MS_PER_DAY = 86_400_000;
 
 const isFiniteNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -265,6 +265,15 @@ export function rebaseTargets(row: DailyMacroTargets, delta: number, proteinG = 
   };
 }
 
+/** Local midnight of the most recent check-in day on or before `now`. */
+export function lastCheckInDayStart(now: number, weekday: number = DEFAULT_CHECK_IN_WEEKDAY): number {
+  const d = new Date(now);
+  d.setHours(0, 0, 0, 0);
+  const back = (d.getDay() - weekday + 7) % 7;
+  d.setDate(d.getDate() - back);
+  return d.getTime();
+}
+
 export function buildWeeklyCheckInProposal(goals: UserGoals, result: AdaptiveTdeeResult, now: number): WeeklyCheckInProposal | null {
   if (result.status !== 'ready' || !isFiniteNum(result.observedTdee) || !isFiniteNum(result.weeklyRateKg)) return null;
 
@@ -310,7 +319,8 @@ export function buildWeeklyCheckInProposal(goals: UserGoals, result: AdaptiveTde
   }
 
   return {
-    eligible: now - lastTouch >= CHECK_IN_INTERVAL_MS,
+    // Check-ins open on the check-in day and stay open until done or dismissed.
+    eligible: lastTouch < lastCheckInDayStart(now, goals.checkInWeekday ?? DEFAULT_CHECK_IN_WEEKDAY),
     observedTdee: result.observedTdee,
     weeklyRateKg: result.weeklyRateKg,
     currentBaselineCalories: baseline,

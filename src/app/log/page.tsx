@@ -118,7 +118,7 @@ function MfLogPage() {
       <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
           <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-4'} space-y-4`}>
-            <header className="flex items-center justify-between gap-2">
+            <header data-ptr-pin className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <DatePickerPopover
                   activeDate={activeDate}
