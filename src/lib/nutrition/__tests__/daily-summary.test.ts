@@ -580,15 +580,9 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
       const loggedSection = screen.getByRole('region', { name: 'Logged Entries' });
       expect(within(loggedSection).getByText('No entries logged yet')).toBeInTheDocument();
 
-      // Date navigation: click previous day
-      const prevBtn = screen.getByRole('button', { name: /previous day/i });
-      fireEvent.click(prevBtn);
-      expect(useLoggerStore.getState().activeDate).toBe('2026-11-13');
-
-      // Click next day
-      const nextBtn = screen.getByRole('button', { name: /next day/i });
-      fireEvent.click(nextBtn);
-      expect(useLoggerStore.getState().activeDate).toBe('2026-11-14');
+      // Like MacroFactor, the dashboard title has no date line or day arrows.
+      expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /previous day/i })).not.toBeInTheDocument();
 
       // Logged Entries quick add button opens search drawer
       const addFoodBtn = within(loggedSection).getByRole('button', { name: /add food/i });
