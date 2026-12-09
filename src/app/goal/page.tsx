@@ -171,8 +171,8 @@ function GoalStat({ value, unit, label }: { value: string; unit: string; label: 
 
 /** Countdown ring to the next weekly check-in: two thin concentric arcs on faint tracks. */
 function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: number; due: boolean }) {
-  const size = 250, stroke = 5;
-  const outer = size / 2 - stroke, inner = outer - 14;
+  const size = 196, stroke = 4;
+  const outer = size / 2 - stroke, inner = outer - 11;
   const arc = (r: number) => {
     const c = 2 * Math.PI * r;
     return { c, dash: `${c * progress} ${c}` };
@@ -180,7 +180,7 @@ function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: 
   const o = arc(outer), i = arc(inner);
   const TRACK = '#2c2c2c';
   return (
-    <div className="relative mx-auto mt-6" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
+    <div className="relative mx-auto mt-8 mb-4" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke={TRACK} strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke={TRACK} strokeWidth={stroke} />
@@ -192,10 +192,10 @@ function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: 
         )}
       </svg>
       {/* Day count sits on the exact centre; the caption hangs just below it. */}
-      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 text-center mf-display text-[2.25rem] leading-none text-foreground">
+      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 text-center mf-display text-[1.875rem] leading-none text-foreground">
         {due ? 'Ready' : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`}
       </div>
-      <div className="absolute left-0 right-0 top-1/2 mt-[1.6rem] text-center text-muted-foreground text-[1.0625rem]">
+      <div className="absolute left-0 right-0 top-1/2 mt-[1.05rem] text-center text-muted-foreground text-[1rem]">
         {due ? 'for check-in' : 'until check-in'}
       </div>
     </div>
