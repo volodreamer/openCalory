@@ -8,15 +8,18 @@ import { PwaRegister } from '@/components/shell/pwa-register';
 
 describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
   describe('manifest.ts', () => {
-    it('returns standalone PWA manifest for openCalory', () => {
+    it('returns standalone PWA manifest for OpenFactor', () => {
       const m = manifest();
-      expect(m.name).toBe('openCalory');
-      expect(m.short_name).toBe('openCalory');
+      expect(m.name).toBe('OpenFactor');
+      expect(m.short_name).toBe('OpenFactor');
       expect(m.description).toBe('Offline-first, adherence-neutral calorie & macro tracking PWA');
       expect(m.start_url).toBe('/');
       expect(m.display).toBe('standalone');
-      expect(m.background_color).toBe('#121316');
-      expect(m.theme_color).toBe('#121316');
+      expect(m.background_color).toBe('#000000');
+      expect(m.theme_color).toBe('#141414');
+      // Android adaptive (maskable) icons keep the OpenFactor mark inside the safe zone.
+      const maskable = m.icons?.filter((i) => i.purpose === 'maskable').map((i) => i.sizes);
+      expect(maskable).toEqual(['192x192', '512x512']);
       expect(m.icons?.length).toBeGreaterThanOrEqual(2);
 
       const icon192 = m.icons?.find((i) => i.sizes === '192x192');
@@ -62,13 +65,13 @@ describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
   });
 
   describe('public/sw.js Service Worker file', () => {
-    it('implements required offline caching strategies and precache list (v6 with /wasm/sqlite3.wasm, /wasm/fts-ranker.wasm & network-only 21MB catalog archive)', () => {
+    it('implements required offline caching strategies and precache list (v8 with /wasm/sqlite3.wasm, /wasm/fts-ranker.wasm & network-only 21MB catalog archive)', () => {
       const swPath = path.resolve(process.cwd(), 'public/sw.js');
       expect(fs.existsSync(swPath)).toBe(true);
       const sw = fs.readFileSync(swPath, 'utf-8');
 
       // Version bump
-      expect(sw).toContain("CACHE_NAME = 'opencalory-v6'");
+      expect(sw).toContain("CACHE_NAME = 'opencalory-v8'");
 
       // Precache assets: includes /wasm/sqlite3.wasm and /wasm/fts-ranker.wasm, excludes 21MB /data/food-catalog.db.gz (persisted in OPFS)
       const precacheMatch = sw.match(/const\s+PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\]/);
