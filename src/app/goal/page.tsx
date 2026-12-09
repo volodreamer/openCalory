@@ -169,23 +169,34 @@ function GoalStat({ value, unit, label }: { value: string; unit: string; label: 
   );
 }
 
-/** Countdown ring to the next weekly check-in. */
+/** Countdown ring to the next weekly check-in: two thin concentric arcs on faint tracks. */
 function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: number; due: boolean }) {
-  const size = 260, r = 116, inner = 100;
-  const c = 2 * Math.PI * r, ci = 2 * Math.PI * inner;
+  const size = 250, stroke = 5;
+  const outer = size / 2 - stroke, inner = outer - 14;
+  const arc = (r: number) => {
+    const c = 2 * Math.PI * r;
+    return { c, dash: `${c * progress} ${c}` };
+  };
+  const o = arc(outer), i = arc(inner);
+  const TRACK = '#2c2c2c';
   return (
     <div className="relative mx-auto mt-6" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#2a2a2a" strokeWidth={10} />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--mf-weigh-in,#5cba85)" strokeWidth={10} strokeLinecap="round"
-          strokeDasharray={`${c * Math.max(0.01, progress)} ${c}`} />
-        <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#141414" strokeWidth={6} />
-        <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#f5f5f5" strokeWidth={5} strokeLinecap="round"
-          strokeDasharray={`${ci * Math.max(0.01, progress)} ${ci}`} />
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke={TRACK} strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke={TRACK} strokeWidth={stroke} />
+        {progress > 0.015 && (
+          <>
+            <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke="var(--mf-weigh-in,#5cba85)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={o.dash} />
+            <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#f5f5f5" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={i.dash} />
+          </>
+        )}
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <div className="mf-display text-[2.25rem] leading-none text-foreground">{due ? 'Ready' : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`}</div>
-        <div className="text-muted-foreground text-[1.0625rem] mt-1">{due ? 'for check-in' : 'until check-in'}</div>
+      {/* Day count sits on the exact centre; the caption hangs just below it. */}
+      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 text-center mf-display text-[2.25rem] leading-none text-foreground">
+        {due ? 'Ready' : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`}
+      </div>
+      <div className="absolute left-0 right-0 top-1/2 mt-[1.6rem] text-center text-muted-foreground text-[1.0625rem]">
+        {due ? 'for check-in' : 'until check-in'}
       </div>
     </div>
   );
