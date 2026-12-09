@@ -511,7 +511,7 @@ describe('aggregateDailySummary & Adherence-Neutral Analytics', () => {
       const { container } = render(React.createElement(MicronutrientPanel, { micros: summary.micros }));
 
       expect(screen.getByText('Micronutrient Targets')).toBeInTheDocument();
-      expect(screen.getByText(/0\/(12|18) targets on track/i)).toBeInTheDocument();
+      expect(screen.getByText(/0\/(12|16|18) targets on track/i)).toBeInTheDocument();
 
       // Check iron presence in top 6
       expect(screen.getByText('Iron')).toBeInTheDocument();

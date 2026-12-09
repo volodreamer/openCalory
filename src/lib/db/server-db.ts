@@ -1,10 +1,10 @@
 import { createClient, type Client, type InStatement } from '@libsql/client';
 import {
-  CentralTablesSyncSchema, CustomRecipeSchema, FoodItemSchema, FoodLogEntrySchema,
+  BodyMetricEntrySchema, CentralTablesSyncSchema, CustomRecipeSchema, FoodItemSchema, FoodLogEntrySchema,
   PinnedFoodSchema, SyncTombstoneSchema, UserGoalsSchema, WeightLogEntrySchema,
 } from './backup';
 import type {
-  CustomRecipe, FoodItem, FoodLogEntry, PinnedFood,
+  BodyMetricEntry, CustomRecipe, FoodItem, FoodLogEntry, PinnedFood,
   SyncTableName, SyncTombstone, UserGoals, WeightLogEntry,
 } from '@/types/nutrition';
 
@@ -18,11 +18,11 @@ export interface ShortcutSyncStatus { connected: boolean; lastSyncedAt: string |
 export interface CentralTablesPayload {
   foodLogs: FoodLogEntry[]; foodsCache: FoodItem[]; customRecipes: CustomRecipe[];
   userGoals: UserGoals[]; weightLogs: WeightLogEntry[]; pinnedFoods: PinnedFood[];
-  tombstones: SyncTombstone[];
+  bodyMetrics: BodyMetricEntry[]; tombstones: SyncTombstone[];
 }
 export interface CentralTableCounts {
   foodLogs: number; foodsCache: number; customRecipes: number; userGoals: number;
-  weightLogs: number; pinnedFoods: number; tombstones?: number;
+  weightLogs: number; pinnedFoods: number; bodyMetrics?: number; tombstones?: number;
 }
 export interface AllCentralTablesResult { tables: CentralTablesPayload; counts: CentralTableCounts; }
 export interface TableMutationInput {
@@ -33,8 +33,11 @@ export interface TableMutationInput {
 const SQL_TABLE_MAP: Record<CentralTableName, string> = {
   foodLogs: 'food_logs', foodsCache: 'foods_cache', customRecipes: 'custom_recipes',
   userGoals: 'user_goals', weightLogs: 'weight_logs', pinnedFoods: 'pinned_foods',
+  bodyMetrics: 'body_metrics',
 };
-const DATA_TABLE_NAMES: CentralTableName[] = ['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods'];
+const DATA_TABLE_NAMES: CentralTableName[] = ['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods', 'bodyMetrics'];
+/** Tables that keep the newest copy of a row by updatedAt when merging. */
+const UPDATED_AT_TABLES = new Set<CentralTableName>(['userGoals', 'weightLogs', 'foodsCache', 'bodyMetrics']);
 
 const SCHEMA_SQL = `
 CREATE TABLE IF NOT EXISTS food_logs (id TEXT PRIMARY KEY, date TEXT NOT NULL, meal_slot TEXT NOT NULL, food_id TEXT NOT NULL, created_at INTEGER NOT NULL, data TEXT NOT NULL);
@@ -46,6 +49,8 @@ CREATE TABLE IF NOT EXISTS user_goals (id TEXT PRIMARY KEY, updated_at INTEGER N
 CREATE TABLE IF NOT EXISTS weight_logs (id TEXT PRIMARY KEY, date TEXT NOT NULL, recorded_at TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_weight_logs_date_recorded ON weight_logs(date DESC, recorded_at DESC, created_at DESC);
 CREATE TABLE IF NOT EXISTS pinned_foods (id TEXT PRIMARY KEY, kind TEXT NOT NULL, ref_id TEXT NOT NULL, pinned_at INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS body_metrics (id TEXT PRIMARY KEY, date TEXT NOT NULL, kind TEXT NOT NULL, updated_at INTEGER NOT NULL, data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_body_metrics_kind_date ON body_metrics(kind, date);
 CREATE TABLE IF NOT EXISTS tombstones (id TEXT PRIMARY KEY, table_name TEXT NOT NULL, record_id TEXT NOT NULL, deleted_at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_tombstones_table_record ON tombstones(table_name, record_id);
 CREATE INDEX IF NOT EXISTS idx_tombstones_deleted_at ON tombstones(deleted_at);
@@ -135,6 +140,10 @@ function buildPreparedPut(table: CentralTableName, rawItem: unknown): { id: stri
       const i = PinnedFoodSchema.parse(rawItem);
       return { id: i.id, stmt: { sql: 'INSERT OR REPLACE INTO pinned_foods (id, kind, ref_id, pinned_at, data) VALUES (?, ?, ?, ?, ?)', args: [i.id, i.kind, i.refId, i.pinnedAt, JSON.stringify(i)] } };
     }
+    case 'bodyMetrics': {
+      const i = BodyMetricEntrySchema.parse(rawItem);
+      return { id: i.id, stmt: { sql: 'INSERT OR REPLACE INTO body_metrics (id, date, kind, updated_at, data) VALUES (?, ?, ?, ?, ?)', args: [i.id, i.date, i.kind, i.updatedAt, JSON.stringify(i)] } };
+    }
   }
 }
 
@@ -162,7 +171,7 @@ export async function getAllCentralTables(): Promise<AllCentralTablesResult> {
   await ensureServerSchema();
   const client = getLibsqlClient();
   const cutoff = Date.now() - TOMBSTONE_RETENTION_MS;
-  const [foodLogsRes, foodsCacheRes, customRecipesRes, userGoalsRes, weightLogsRes, pinnedFoodsRes, tombstonesRes] =
+  const [foodLogsRes, foodsCacheRes, customRecipesRes, userGoalsRes, weightLogsRes, pinnedFoodsRes, bodyMetricsRes, tombstonesRes] =
     await Promise.all([
       client.execute('SELECT data FROM food_logs ORDER BY created_at ASC'),
       client.execute('SELECT data FROM foods_cache ORDER BY updated_at DESC'),
@@ -170,6 +179,7 @@ export async function getAllCentralTables(): Promise<AllCentralTablesResult> {
       client.execute('SELECT data FROM user_goals ORDER BY updated_at DESC'),
       client.execute('SELECT data FROM weight_logs ORDER BY date DESC, recorded_at DESC, created_at DESC'),
       client.execute('SELECT data FROM pinned_foods ORDER BY pinned_at DESC'),
+      client.execute('SELECT data FROM body_metrics ORDER BY date ASC, kind ASC'),
       client.execute({ sql: 'SELECT id, table_name, record_id, deleted_at FROM tombstones WHERE deleted_at >= ? ORDER BY deleted_at DESC', args: [cutoff] }),
     ]);
 
@@ -179,6 +189,7 @@ export async function getAllCentralTables(): Promise<AllCentralTablesResult> {
   const userGoals = parseJsonRows(userGoalsRes.rows as Array<Record<string, unknown>>, UserGoalsSchema) as UserGoals[];
   const weightLogs = parseJsonRows(weightLogsRes.rows as Array<Record<string, unknown>>, WeightLogEntrySchema) as WeightLogEntry[];
   const pinnedFoods = parseJsonRows(pinnedFoodsRes.rows as Array<Record<string, unknown>>, PinnedFoodSchema) as PinnedFood[];
+  const bodyMetrics = parseJsonRows(bodyMetricsRes.rows as Array<Record<string, unknown>>, BodyMetricEntrySchema) as BodyMetricEntry[];
   const tombstones: SyncTombstone[] = [];
   for (const r of tombstonesRes.rows as Array<Record<string, unknown>>) {
     if (typeof r.id === 'string' && typeof r.table_name === 'string' && typeof r.record_id === 'string') {
@@ -186,8 +197,8 @@ export async function getAllCentralTables(): Promise<AllCentralTablesResult> {
     }
   }
   return {
-    tables: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, tombstones },
-    counts: { foodLogs: foodLogs.length, foodsCache: foodsCache.length, customRecipes: customRecipes.length, userGoals: userGoals.length, weightLogs: weightLogs.length, pinnedFoods: pinnedFoods.length, tombstones: tombstones.length },
+    tables: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, bodyMetrics, tombstones },
+    counts: { foodLogs: foodLogs.length, foodsCache: foodsCache.length, customRecipes: customRecipes.length, userGoals: userGoals.length, weightLogs: weightLogs.length, pinnedFoods: pinnedFoods.length, bodyMetrics: bodyMetrics.length, tombstones: tombstones.length },
   };
 }
 
@@ -298,10 +309,15 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
   const stmts: InStatement[] = [];
 
   if (mode === 'replace') {
-    stmts.push(...DATA_TABLE_NAMES.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`), 'DELETE FROM tombstones');
-    for (const t of DATA_TABLE_NAMES) for (const item of tables[t]) stmts.push(buildPreparedPut(t, item).stmt);
+    // A copy of the app from before body metrics existed sends no bodyMetrics key:
+    // leave that table (and its tombstones) alone instead of wiping it.
+    const sentBodyMetrics = Boolean(incomingTables && typeof incomingTables === 'object' && 'bodyMetrics' in incomingTables);
+    const replaceTables = sentBodyMetrics ? DATA_TABLE_NAMES : DATA_TABLE_NAMES.filter((t) => t !== 'bodyMetrics');
+    stmts.push(...replaceTables.map((t) => `DELETE FROM ${SQL_TABLE_MAP[t]}`));
+    stmts.push(sentBodyMetrics ? 'DELETE FROM tombstones' : "DELETE FROM tombstones WHERE table_name <> 'bodyMetrics'");
+    for (const t of replaceTables) for (const item of tables[t]) stmts.push(buildPreparedPut(t, item).stmt);
     const active = new Map<string, SyncTombstone>();
-    collectTombstones(active, tables.tombstones, cutoff);
+    collectTombstones(active, sentBodyMetrics ? tables.tombstones : tables.tombstones.filter((tomb) => tomb.tableName !== 'bodyMetrics'), cutoff);
     for (const tomb of active.values()) stmts.push(buildTombstoneUpsertStatement(tomb));
   } else {
     const existing = await getAllCentralTables();
@@ -309,7 +325,7 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
     collectTombstones(mergedTombstones, existing.tables.tombstones, cutoff);
     collectTombstones(mergedTombstones, tables.tombstones, cutoff);
 
-    const survivingUpdatedAt = { userGoals: new Map<string, number>(), weightLogs: new Map<string, number>(), foodsCache: new Map<string, number>() };
+    const survivingUpdatedAt = new Map<CentralTableName, Map<string, number>>([...UPDATED_AT_TABLES].map((t) => [t, new Map<string, number>()]));
     for (const t of DATA_TABLE_NAMES) {
       for (const row of existing.tables[t]) {
         const key = `${t}:${row.id}`;
@@ -317,7 +333,7 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
         const ts = getRecordTimestamp(row);
         if (tomb && ts < tomb.deletedAt) { stmts.push({ sql: `DELETE FROM ${SQL_TABLE_MAP[t]} WHERE id = ?`, args: [row.id] }); continue; }
         if (tomb && ts >= tomb.deletedAt) mergedTombstones.delete(key);
-        if (t === 'userGoals' || t === 'weightLogs' || t === 'foodsCache') survivingUpdatedAt[t].set(row.id, (row as { updatedAt: number }).updatedAt);
+        if (UPDATED_AT_TABLES.has(t)) survivingUpdatedAt.get(t)!.set(row.id, (row as { updatedAt: number }).updatedAt);
       }
     }
     for (const t of DATA_TABLE_NAMES) {
@@ -327,11 +343,11 @@ export async function syncCentralTables(incomingTables: unknown, mode: 'merge' |
         const ts = getRecordTimestamp(row);
         if (tomb && ts < tomb.deletedAt) continue;
         if (tomb && ts >= tomb.deletedAt) mergedTombstones.delete(key);
-        if (t === 'userGoals' || t === 'weightLogs' || t === 'foodsCache') {
-          const prev = survivingUpdatedAt[t].get(row.id);
+        if (UPDATED_AT_TABLES.has(t)) {
+          const prev = survivingUpdatedAt.get(t)!.get(row.id);
           const inc = (row as { updatedAt: number }).updatedAt;
           if (prev !== undefined && (t === 'userGoals' ? inc <= prev : inc < prev)) continue;
-          survivingUpdatedAt[t].set(row.id, inc);
+          survivingUpdatedAt.get(t)!.set(row.id, inc);
         }
         stmts.push(buildPreparedPut(t, row).stmt);
       }

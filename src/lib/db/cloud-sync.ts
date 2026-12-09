@@ -4,7 +4,7 @@ import Dexie, {
 } from 'dexie';
 import type { OpenCaloryDB } from './opencalory-db';
 import type {
-  CustomRecipe, FoodItem, FoodLogEntry, PinnedFood,
+  BodyMetricEntry, CustomRecipe, FoodItem, FoodLogEntry, PinnedFood,
   SyncTombstone, UserGoals, WeightLogEntry,
 } from '@/types/nutrition';
 import type { CentralTableCounts, CentralTableName, ServerDbMode } from './server-db';
@@ -18,8 +18,8 @@ export class SyncAuthError extends Error {
   }
 }
 
-const SYNC_TABLES = new Set<CentralTableName>(['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods']);
-const ALL_DEXIE_TABLES = ['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods', 'tombstones'] as const;
+const SYNC_TABLES = new Set<CentralTableName>(['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods', 'bodyMetrics']);
+const ALL_DEXIE_TABLES = ['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods', 'bodyMetrics', 'tombstones'] as const;
 const MIGRATED_KEY = 'opencalory_central_migrated_v1';
 const DIRTY_SYNC_KEY = 'opencalory_dirty_sync';
 export const PENDING_REPLACE_SYNC_KEY = 'opencalory_pending_replace_sync';
@@ -39,7 +39,7 @@ interface SyncApiResponse {
   tables?: Partial<{
     foodLogs: FoodLogEntry[]; foodsCache: FoodItem[]; customRecipes: CustomRecipe[];
     userGoals: UserGoals[]; weightLogs: WeightLogEntry[]; pinnedFoods: PinnedFood[];
-    tombstones: SyncTombstone[];
+    bodyMetrics: BodyMetricEntry[]; tombstones: SyncTombstone[];
   }>;
   counts?: CentralTableCounts; error?: string;
 }
@@ -190,7 +190,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
     const c = await Promise.all(ALL_DEXIE_TABLES.map((t) => dbInstance[t].count()));
     return {
       ok: true, configured: false, mode: data.mode ?? 'vercel-ephemeral', label: data.label ?? 'Ephemeral (/tmp)',
-      counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], tombstones: c[6] },
+      counts: { foodLogs: c[0], foodsCache: c[1], customRecipes: c[2], userGoals: c[3], weightLogs: c[4], pinnedFoods: c[5], bodyMetrics: c[6], tombstones: c[7] },
       syncedAt: Date.now(),
     };
   }
@@ -216,6 +216,7 @@ async function runSyncWithCentralDb(dbInstance: OpenCaloryDB, options?: { forceP
       foodLogs: incoming.foodLogs?.length ?? 0, foodsCache: incoming.foodsCache?.length ?? 0,
       customRecipes: incoming.customRecipes?.length ?? 0, userGoals: incoming.userGoals?.length ?? 0,
       weightLogs: incoming.weightLogs?.length ?? 0, pinnedFoods: incoming.pinnedFoods?.length ?? 0,
+      bodyMetrics: incoming.bodyMetrics?.length ?? 0,
       tombstones: incoming.tombstones?.length ?? 0,
     },
     syncedAt: Date.now(),

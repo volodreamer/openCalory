@@ -252,7 +252,7 @@ export function computeAdaptiveTdee(input: {
   };
 }
 
-function rebaseTargets(row: DailyMacroTargets, delta: number, proteinG = row.proteinG): DailyMacroTargets {
+export function rebaseTargets(row: DailyMacroTargets, delta: number, proteinG = row.proteinG): DailyMacroTargets {
   const calories = Math.round(Math.max(MIN_TARGET_CALORIES, row.calories + delta));
   const ratio = row.calories > 0 ? calories / row.calories : 1;
   const fatG = Math.max(0, Math.round(row.fatG * ratio));

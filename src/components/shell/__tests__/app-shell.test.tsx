@@ -198,7 +198,7 @@ describe('AppShell', () => {
     expect(nav).toHaveTextContent(/more/i);
     expect(nav).not.toHaveTextContent(/settings/i);
 
-    expect(screen.getByRole('link', { name: /strategy/i })).toHaveAttribute('href', '/trends');
+    expect(screen.getByRole('link', { name: /strategy/i })).toHaveAttribute('href', '/goal');
     expect(screen.getByRole('link', { name: /^more$/i })).toHaveAttribute('href', '/more');
 
     fireEvent.click(screen.getByRole('button', { name: /open quick actions/i }));

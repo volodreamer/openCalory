@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import type { MicroMetric } from '@/lib/nutrition/daily-summary';
+import { MICRO_DISPLAY_ORDER, type MicroMetric } from '@/lib/nutrition/daily-summary';
 import type { FoodLogEntry } from '@/types/nutrition';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { NutrientContributorsSheet } from './nutrient-contributors-sheet';
@@ -22,13 +22,31 @@ export interface MicronutrientPanelProps {
   className?: string;
 }
 
-type FilterTab = 'all' | 'minerals' | 'vitamins' | 'extended';
+type FilterTab = 'all' | 'vitamins' | 'minerals' | 'carbs' | 'fats' | 'protein' | 'other';
 type WindowMode = 'today' | '7d';
 
-const TAB_CATEGORY: Record<Exclude<FilterTab, 'all'>, MicroMetric['category']> = {
-  minerals: 'mineral',
-  vitamins: 'vitamin',
-  extended: 'extended',
+const TAB_LABELS: Record<Exclude<FilterTab, 'all'>, string> = {
+  vitamins: 'Vitamins', minerals: 'Minerals', carbs: 'Carbs', fats: 'Fats', protein: 'Protein', other: 'Other',
+};
+
+/** Which filter tab a nutrient sits under, grouped like MacroFactor's nutrient panel. */
+export function tabForMicro(item: Pick<MicroMetric, 'key' | 'category'>): Exclude<FilterTab, 'all'> {
+  switch (item.category) {
+    case 'vitamin': return 'vitamins';
+    case 'mineral': return 'minerals';
+    case 'carbs': return 'carbs';
+    case 'lipids': return 'fats';
+    case 'protein': return 'protein';
+    default:
+      if (item.key === 'sugarG' || item.key === 'addedSugarG') return 'carbs';
+      if (item.key === 'saturatedFatG' || item.key === 'cholesterolMg') return 'fats';
+      return 'other';
+  }
+}
+
+const orderIndex = (key: string) => {
+  const i = MICRO_DISPLAY_ORDER.indexOf(key);
+  return i === -1 ? MICRO_DISPLAY_ORDER.length : i;
 };
 
 function MicroRow({ item, onSelect, hidden = false }: { item: MicroMetric; onSelect: (metric: MicroMetric) => void; hidden?: boolean }) {
@@ -95,16 +113,25 @@ export function MicronutrientPanel({
   const hasWeekly = Boolean(weeklyMicros);
   const effectiveWindow: WindowMode = hasWeekly ? activeWindow : 'today';
   const activeMicros = effectiveWindow === '7d' && weeklyMicros ? weeklyMicros : micros;
-  const microList = useMemo(() => Object.values(activeMicros), [activeMicros]);
+  const microList = useMemo(
+    () => Object.values(activeMicros).sort((a, b) => orderIndex(a.key) - orderIndex(b.key)),
+    [activeMicros]
+  );
+  const availableTabs = useMemo(() => {
+    const present = new Set(microList.map(tabForMicro));
+    return (Object.keys(TAB_LABELS) as Array<Exclude<FilterTab, 'all'>>).filter((t) => present.has(t));
+  }, [microList]);
+  const effectiveTab: FilterTab = activeTab === 'all' || availableTabs.includes(activeTab) ? activeTab : 'all';
   const filteredList = useMemo(
-    () => (activeTab === 'all' ? microList : microList.filter((m) => m.category === TAB_CATEGORY[activeTab])),
-    [microList, activeTab]
+    () => (effectiveTab === 'all' ? microList : microList.filter((m) => tabForMicro(m) === effectiveTab)),
+    [microList, effectiveTab]
   );
 
-  const hasCollapsibleTail = activeTab === 'all' && filteredList.length > 6;
+  const hasCollapsibleTail = effectiveTab === 'all' && filteredList.length > 6;
   const primaryItems = hasCollapsibleTail ? filteredList.slice(0, 6) : filteredList;
   const extraItems = hasCollapsibleTail ? filteredList.slice(6) : [];
   const metCount = useMemo(() => microList.filter((m) => m.target > 0 && m.percent >= 90).length, [microList]);
+  const targetCount = useMemo(() => microList.filter((m) => m.target > 0).length, [microList]);
   const gridClass = columns === 2
     ? 'grid grid-cols-1 md:grid-cols-2 md:gap-x-6 divide-y divide-border/60 md:divide-y-0 [&>*]:border-b [&>*]:border-border/60 [&>*:last-child]:border-b-0'
     : 'divide-y divide-border/60';
@@ -114,7 +141,7 @@ export function MicronutrientPanel({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 className="text-base font-bold tracking-tight text-foreground">Micronutrient Targets</h2>
-          <p className="text-xs text-muted-foreground tabular-nums">{metCount}/{microList.length} targets on track</p>
+          <p className="text-xs text-muted-foreground tabular-nums">{metCount}/{targetCount} targets on track</p>
         </div>
         {hasWeekly && (
           <SegmentedControl
@@ -129,22 +156,21 @@ export function MicronutrientPanel({
         )}
       </div>
 
-      <SegmentedControl
-        role="group"
-        ariaLabel="Micronutrient category filter"
-        value={activeTab}
-        onChange={(next) => { triggerHaptic(6); setActiveTab(next); }}
-        className="w-full flex bg-surface-sub p-0.5"
-        buttonClassName="flex-1 min-w-0 text-[11px] px-1.5 sm:px-2.5 py-1.5 whitespace-nowrap"
-        options={[
-          { value: 'all', label: `All (${microList.length})` },
-          { value: 'minerals', label: 'Minerals' },
-          { value: 'vitamins', label: 'Vitamins' },
-          { value: 'extended', label: 'Extended' },
-        ]}
-      />
+      <div role="group" aria-label="Micronutrient category filter" className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden -mx-1 px-1">
+        {(['all', ...availableTabs] as FilterTab[]).map((tab) => (
+          <button
+            key={tab}
+            type="button"
+            aria-pressed={effectiveTab === tab}
+            onClick={() => { triggerHaptic(6); setActiveTab(tab); }}
+            className={`shrink-0 rounded-full px-3 py-1.5 text-[11px] font-medium whitespace-nowrap transition-colors ${effectiveTab === tab ? 'bg-foreground text-background' : 'bg-surface-sub text-muted-foreground hover:text-foreground'}`}
+          >
+            {tab === 'all' ? `All (${microList.length})` : TAB_LABELS[tab]}
+          </button>
+        ))}
+      </div>
 
-      <div key={`${activeTab}-${effectiveWindow}`} className="animate-panel-switch">
+      <div key={`${effectiveTab}-${effectiveWindow}`} className="animate-panel-switch">
         {filteredList.length === 0 ? (
           <div className="text-center py-4 text-xs text-muted-foreground">No micronutrients tracked for this category.</div>
         ) : (
