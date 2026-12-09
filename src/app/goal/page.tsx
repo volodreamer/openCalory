@@ -1,12 +1,15 @@
 'use client';
 
-import React from 'react';
+import React, { useState } from 'react';
 import Link from 'next/link';
-import { Activity, CalendarCheck, CheckCircle2, Hourglass, Pencil, Plus, Scale, Target, TrendingUp } from 'lucide-react';
+import { Activity, CalendarCheck, CheckCircle2, Hourglass, Pencil, Plus, RotateCcw, Scale, Target, TrendingUp } from 'lucide-react';
+import { MfBottomSheet } from '@/components/log/mf-log-more-sheet';
+import { db } from '@/lib/db/opencalory-db';
+import { triggerHaptic } from '@/lib/motion';
 import { AppShell } from '@/components/shell/app-shell';
 import { MfRowLink, MfSectionHeader } from '@/components/dashboard/mf/mf-cards';
 import { fmtSigned, useInsightsData } from '@/components/insights/insights-shared';
-import { checkInCountdown, currentGoalAsHistory } from '@/lib/nutrition/goal-plan';
+import { checkInCountdown, currentGoalAsHistory, previousGoal, reopenPreviousGoal, resolveExpenditure } from '@/lib/nutrition/goal-plan';
 import { toLocalIsoDate } from '@/lib/nutrition/adaptive-tdee';
 import { kgToLb } from '@/lib/nutrition/unit-conversion';
 import { WEEKDAY_KEYS } from '@/lib/nutrition/goals';
@@ -29,7 +32,8 @@ export default function StrategyPage() {
 }
 
 function StrategyContent() {
-  const { loaded, goals, adaptive, unit, nowMs } = useInsightsData();
+  const { loaded, goals, adaptive, unit, nowMs, today } = useInsightsData();
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const toUnit = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
   const countdown = checkInCountdown(goals, nowMs);
 
@@ -43,6 +47,19 @@ function StrategyContent() {
   };
   const history: GoalHistoryEntry[] = goals.goalHistory ?? currentGoalAsHistory(goals, goals.goalSetAt ? trendOn(goals.goalSetAt) : undefined);
   const current = history.find((h) => h.endedAt === undefined) ?? null;
+  const previous = current ? previousGoal(history) : null;
+
+  const reopen = async () => {
+    const before = await db.userGoals.get('active');
+    const currentKg = adaptive.latestTrendKg ?? before?.profile?.weightKg;
+    if (!before || currentKg === undefined || currentKg === null) return;
+    const next = reopenPreviousGoal(before, currentKg, resolveExpenditure(adaptive, before).kcal, today, Date.now());
+    if (next) {
+      triggerHaptic(12);
+      await db.userGoals.put(next);
+    }
+    setConfirmReopen(false);
+  };
 
   return (
     <div className="pb-10">
@@ -78,6 +95,11 @@ function StrategyContent() {
                 <div className="border-t border-[#333] px-5 py-4 flex gap-3 overflow-x-auto [scrollbar-width:none]">
                   <Link href="/goal/edit?new=1" className={pillBtn}><Plus className="w-5 h-5" aria-hidden="true" /> New Goal</Link>
                   <Link href="/goal/edit" className={pillBtn}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit Goal</Link>
+                  {previous && (
+                    <button type="button" onClick={() => setConfirmReopen(true)} className={pillBtn}>
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" /> Reopen Previous
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -109,6 +131,17 @@ function StrategyContent() {
               ))}
             </section>
           )}
+
+          <MfBottomSheet open={confirmReopen} title="Delete Goal & Reopen Previous" onClose={() => setConfirmReopen(false)} testId="reopen-goal-sheet">
+            <div className="px-5 pt-2 pb-6 space-y-5">
+              <p className="text-[1.0625rem] text-foreground/90 leading-relaxed">
+                This deletes your active goal and makes the goal you had before it current again
+                {previous ? ` (${toUnit(previous.goalKg).toFixed(1)} ${unit})` : ''}, with targets to match. It can’t be undone. Continue?
+              </p>
+              <button type="button" onClick={() => void reopen()} className="w-full h-14 rounded-xl bg-white text-black text-[1.125rem] font-medium">Reopen Previous</button>
+              <button type="button" onClick={() => setConfirmReopen(false)} className="w-full h-12 text-foreground text-[1.125rem]">Go Back</button>
+            </div>
+          </MfBottomSheet>
 
           <section aria-labelledby="strategy-insights" className="space-y-3">
             <MfSectionHeader id="strategy-insights" title="Insights" />

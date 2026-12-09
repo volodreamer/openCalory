@@ -86,7 +86,8 @@ export function projectGoalPath(plan: GoalPlan, today: string): Array<{ date: st
 }
 
 /** Saves the plan as the active goal and resets calorie targets to match it. */
-export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: number, legacyStartKg?: number): UserGoals {
+/** Calorie and macro targets (and goal fields) for a plan, leaving goal history alone. */
+function retarget(goals: UserGoals, plan: GoalPlan, now: number, goalSetAt: number): UserGoals {
   const cycling = !!goals.weeklyCyclingEnabled && !!goals.weeklySchedule;
   const avg = cycling ? computeWeeklyScheduleAverage(goals.weeklySchedule!) : null;
   const current: DailyMacroTargets = avg ?? {
@@ -124,17 +125,8 @@ export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: numb
     };
   }
 
-  const r1 = (kg: number) => Math.round(kg * 10) / 10;
-  const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
-  // The open goal ends now; one set earlier today is simply replaced rather than kept as history.
-  const history: GoalHistoryEntry[] = (goals.goalHistory ?? currentGoalAsHistory(goals, legacyStartKg))
-    .filter((h) => h.endedAt !== undefined || !sameDay(h.startedAt, now))
-    .map((h) => (h.endedAt === undefined ? { ...h, endedAt: now, endKg: r1(plan.currentKg) } : h));
-  history.push({ startedAt: now, startKg: r1(plan.currentKg), goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction });
-
   return {
     ...goals,
-    goalHistory: history,
     dailyCalories: top.calories,
     proteinG: top.proteinG,
     carbsG: top.carbsG,
@@ -145,11 +137,69 @@ export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: numb
     ...(goals.profile ? { profile: { ...goals.profile, goalDeltaKcal: plan.deltaKcal } } : {}),
     goalWeightKg: Math.round(plan.goalKg * 10) / 10,
     goalRatePctPerWeek: plan.ratePct,
-    goalSetAt: now,
-    // A new goal resets targets, so the next weekly check-in is a week from now.
+    goalSetAt,
+    // New targets were just set, so the next weekly check-in is a week from now.
     lastCheckInAt: now,
     updatedAt: now,
   };
+}
+
+const r1 = (kg: number) => Math.round(kg * 10) / 10;
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+export type GoalChangeMode = 'new' | 'edit';
+
+/**
+ * Saves a plan and resets calorie targets to it.
+ * 'new' ends the open goal and starts another (one started earlier today is replaced instead).
+ * 'edit' changes the open goal's weight and rate in place, keeping its start.
+ */
+export function applyGoalPlanToGoals(
+  goals: UserGoals,
+  plan: GoalPlan,
+  now: number,
+  opts: { mode?: GoalChangeMode; legacyStartKg?: number } = {},
+): UserGoals {
+  const mode = opts.mode ?? 'new';
+  const base = goals.goalHistory ?? currentGoalAsHistory(goals, opts.legacyStartKg);
+  const open = base.find((h) => h.endedAt === undefined);
+  let history: GoalHistoryEntry[];
+  let setAt = now;
+  if (mode === 'edit' && open) {
+    setAt = open.startedAt;
+    history = base.map((h) => (h === open ? { ...h, goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction } : h));
+  } else {
+    history = base
+      .filter((h) => h.endedAt !== undefined || !sameDay(h.startedAt, now))
+      .map((h) => (h.endedAt === undefined ? { ...h, endedAt: now, endKg: r1(plan.currentKg) } : h));
+    history.push({ startedAt: now, startKg: r1(plan.currentKg), goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction });
+  }
+  return { ...retarget(goals, plan, now, setAt), goalHistory: history };
+}
+
+/** The goal that "Reopen Previous" would bring back, if any. */
+export function previousGoal(history: GoalHistoryEntry[]): GoalHistoryEntry | null {
+  const open = history.findIndex((h) => h.endedAt === undefined);
+  const before = (open === -1 ? history : history.slice(0, open)).filter((h) => h.endedAt !== undefined);
+  return before.length ? before[before.length - 1] : null;
+}
+
+/** Deletes the open goal and makes the one before it current again, with targets to match. */
+export function reopenPreviousGoal(goals: UserGoals, currentKg: number, expenditure: number, today: string, now: number): UserGoals | null {
+  const history = goals.goalHistory ?? [];
+  const prev = previousGoal(history);
+  if (!prev) return null;
+  const plan = buildGoalPlan({ currentKg, goalKg: prev.goalKg, ratePct: prev.ratePct, expenditure, today });
+  const next = history
+    .filter((h) => h.endedAt !== undefined)
+    .map((h) => {
+      if (h !== prev) return h;
+      const reopened = { ...h };
+      delete reopened.endedAt;
+      delete reopened.endKg;
+      return reopened;
+    });
+  return { ...retarget(goals, plan, now, prev.startedAt), goalHistory: next };
 }
 
 /**
@@ -175,4 +225,18 @@ export function checkInCountdown(goals: Pick<UserGoals, 'lastCheckInAt' | 'lastC
   const elapsed = Math.max(0, now - last);
   if (elapsed >= WEEK) return { daysLeft: 0, progress: 1, due: true };
   return { daysLeft: Math.ceil((WEEK - elapsed) / 86_400_000), progress: elapsed / WEEK, due: false };
+}
+
+/** Name for a pace, as shown above the goal rate slider. */
+export function rateLabel(direction: 'lose' | 'gain', pct: number): string {
+  if (direction === 'lose') {
+    if (pct < 0.35) return 'Conservative';
+    if (pct <= 0.65) return 'Standard (Recommended)';
+    if (pct <= 1) return 'Aggressive';
+    return 'Very Aggressive';
+  }
+  if (pct < 0.15) return 'Conservative';
+  if (pct <= 0.3) return 'Standard (Recommended)';
+  if (pct <= 0.5) return 'Aggressive';
+  return 'Very Aggressive';
 }

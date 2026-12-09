@@ -3,6 +3,8 @@ import {
   MIN_DAILY_CALORIES,
   checkInCountdown,
   currentGoalAsHistory,
+  previousGoal,
+  reopenPreviousGoal,
   applyGoalPlanToGoals,
   buildGoalPlan,
   directionFor,
@@ -101,5 +103,22 @@ describe('goal planner', () => {
     const day = 86_400_000;
     expect(checkInCountdown({ lastCheckInAt: 0 + 1, updatedAt: 1 }, 1 + 2 * day)).toMatchObject({ daysLeft: 5, due: false });
     expect(checkInCountdown({ lastCheckInAt: 1, updatedAt: 1 }, 1 + 8 * day)).toMatchObject({ daysLeft: 0, due: true });
+  });
+
+  it('edits the open goal in place and can reopen the previous one', () => {
+    const day = 86_400_000;
+    const g1 = applyGoalPlanToGoals(goals, buildGoalPlan({ currentKg: 85, goalKg: 80, ratePct: 0.5, expenditure: 2400, today: '2026-11-01' }), 1000);
+    const g2 = applyGoalPlanToGoals(g1, buildGoalPlan({ currentKg: 80, goalKg: 77, ratePct: 0.5, expenditure: 2300, today: '2026-11-20' }), 1000 + 20 * day);
+    const edited = applyGoalPlanToGoals(g2, buildGoalPlan({ currentKg: 79.3, goalKg: 76, ratePct: 0.25, expenditure: 2300, today: '2026-12-09' }), 1000 + 40 * day, { mode: 'edit' });
+    expect(edited.goalHistory).toHaveLength(2);
+    expect(edited.goalHistory![1]).toEqual({ startedAt: 1000 + 20 * day, startKg: 80, goalKg: 76, ratePct: 0.25, direction: 'lose' });
+    expect(edited.goalSetAt).toBe(1000 + 20 * day);
+    expect(previousGoal(edited.goalHistory!)).toMatchObject({ goalKg: 80 });
+
+    const reopened = reopenPreviousGoal(edited, 79.3, 2300, '2026-12-09', 1000 + 41 * day)!;
+    expect(reopened.goalHistory).toEqual([{ startedAt: 1000, startKg: 85, goalKg: 80, ratePct: 0.5, direction: 'lose' }]);
+    expect(reopened.goalWeightKg).toBe(80);
+    expect(reopened.goalSetAt).toBe(1000);
+    expect(reopenPreviousGoal(reopened, 79.3, 2300, '2026-12-09', 0)).toBeNull();
   });
 });
