@@ -1,5 +1,6 @@
 'use client';
 
+import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { Activity, CalendarCheck, Check, CheckCircle2, Hourglass, MoreVertical, Pencil, Plus, RotateCcw, Scale, Target, TrendingUp } from 'lucide-react';
@@ -74,18 +75,20 @@ function StrategyContent() {
 
   return (
     <div className="pb-10">
-      <div className="mf-hero-band px-4 sm:px-6 pt-3 sm:pt-6 pb-6">
-        <header data-ptr-pin className="flex items-center justify-between gap-3">
-          <h1 className="mf-display text-[1.875rem] leading-none text-foreground">Strategy</h1>
-          <button
-            type="button"
-            onClick={() => { triggerHaptic(6); setOptionsOpen(true); }}
-            aria-label="Strategy options"
-            className="w-12 h-12 -my-2 rounded-full bg-[#333] text-foreground flex items-center justify-center"
-          >
-            <MoreVertical className="w-5 h-5" aria-hidden="true" />
-          </button>
-        </header>
+      <div className="mf-hero-band px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-6">
+        <MfTitleBar
+          title={<h1 className={MF_TITLE_CLASS}>Strategy</h1>}
+          actions={
+            <button
+              type="button"
+              onClick={() => { triggerHaptic(6); setOptionsOpen(true); }}
+              aria-label="Strategy options"
+              className={`${MF_TITLE_BUTTON_CLASS} bg-surface-sub text-foreground`}
+            >
+              <MoreVertical className="w-[22px] h-[22px]" aria-hidden="true" />
+            </button>
+          }
+        />
         <CheckInRing daysLeft={countdown.daysLeft} progress={countdown.progress} dayProgress={countdown.dayProgress} due={countdown.due} />
         <div className="flex items-center justify-center gap-8 mt-2">
           <Link href={current ? '/goal/edit' : '/goal/edit?new=1'} className="inline-flex items-center gap-2 text-[1.0625rem] text-foreground py-2">

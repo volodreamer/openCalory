@@ -1,5 +1,6 @@
 'use client';
 
+import { MfTitleBar, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React from 'react';
 import { ChefHat, Database, Ruler, Settings, TrendingUp } from 'lucide-react';
 import { AppShell } from '@/components/shell/app-shell';
@@ -12,8 +13,8 @@ export default function MorePage() {
     <AppShell>
       <PageStagger className="flex flex-col gap-8 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-5">
-            <h1 data-ptr-pin className="mf-display text-[1.875rem] leading-none text-foreground">More</h1>
+          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-5">
+            <MfTitleBar title={<h1 className={MF_TITLE_CLASS}>More</h1>} />
           </div>
         </StaggerItem>
 

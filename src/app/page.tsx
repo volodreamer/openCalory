@@ -1,6 +1,7 @@
 'use client';
 
-import React, { useMemo, useRef, useState } from 'react';
+import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
+import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -21,8 +22,6 @@ import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
 import { AppShell } from '@/components/shell/app-shell';
 import { ClassicHomePage } from '@/components/classic/classic-home-page';
 import { useUiStyle } from '@/lib/ui-style';
-import { SettingsHeaderLink } from '@/components/shell/settings-header-link';
-import { DatePickerPopover } from '@/components/log/date-picker-popover';
 import {
   DiaryEntriesView,
   DiaryLogEntryRow,
@@ -35,7 +34,7 @@ import { FoodRowSkeleton } from '@/components/ui/skeleton';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { SPRING_EXPRESSIVE, isTestEnvironment, triggerHaptic } from '@/lib/motion';
 import type { FoodLogEntry, UserGoals } from '@/types/nutrition';
-import { ChevronLeft, ChevronRight, Plus, RotateCcw, SlidersHorizontal, Sparkles, TrendingUp, X } from 'lucide-react';
+import { Plus, Settings, SlidersHorizontal, Sparkles, TrendingUp, X } from 'lucide-react';
 
 const FALLBACK_GOALS: UserGoals = {
   id: 'active',
@@ -105,7 +104,6 @@ function MfHomePage() {
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [diaryViewMode, setDiaryViewMode] = useDiaryViewMode();
-  const headerTouchStartX = useRef<number | null>(null);
 
   const windowStartDate = useMemo(() => offsetIsoDate(activeDate, -29), [activeDate]);
   const rangeLogs = useLiveQuery(async () => {
@@ -305,61 +303,15 @@ function MfHomePage() {
     <AppShell>
       <PageStagger className="flex flex-col gap-8 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-5 space-y-5">
-            <header
-              data-ptr-pin
-              onTouchStart={(e) => { headerTouchStartX.current = e.touches[0]?.clientX ?? null; }}
-              onTouchEnd={(e) => {
-                if (headerTouchStartX.current === null) return;
-                const dx = (e.changedTouches[0]?.clientX ?? headerTouchStartX.current) - headerTouchStartX.current;
-                headerTouchStartX.current = null;
-                if (Math.abs(dx) >= 48) navigateDate(offsetIsoDate(activeDate, dx > 0 ? -1 : 1), dx > 0 ? 'backward' : 'forward');
-              }}
-              className="flex items-start justify-between gap-3"
-            >
-              <div className="min-w-0 flex-1">
-                <h1 className="mf-display text-[1.875rem] leading-none text-foreground truncate">Dashboard</h1>
-                <div className="flex items-center gap-1 mt-2 -ml-1.5 text-muted-foreground">
-                  <button
-                    type="button"
-                    onClick={() => navigateDate(offsetIsoDate(activeDate, -1), 'backward')}
-                    aria-label="Previous day"
-                    className="touch-target p-1 rounded-full hover:text-foreground"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <DatePickerPopover
-                    activeDate={activeDate}
-                    onSelectDate={(iso) => navigateDate(iso)}
-                    align="left"
-                    trigger={
-                      <button type="button" title="Choose date" className="text-[0.8125rem] font-medium tracking-wide hover:text-foreground truncate">
-                        <span suppressHydrationWarning>{dateInfo.isToday ? 'TODAY' : dateInfo.kicker}</span>
-                      </button>
-                    }
-                  />
-                  <button
-                    type="button"
-                    onClick={() => navigateDate(offsetIsoDate(activeDate, 1), 'forward')}
-                    aria-label="Next day"
-                    className="touch-target p-1 rounded-full hover:text-foreground"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                  {!dateInfo.isToday && (
-                    <button
-                      type="button"
-                      onClick={() => navigateDate(getTodayIsoDate())}
-                      className="touch-target inline-flex items-center gap-1 ml-1 px-2.5 py-0.5 rounded-full bg-surface-sub text-[11px] font-semibold text-foreground shrink-0"
-                    >
-                      <RotateCcw className="w-2.5 h-2.5" aria-hidden="true" />
-                      <span>Today</span>
-                    </button>
-                  )}
-                </div>
-              </div>
-              <SettingsHeaderLink className="!w-12 !h-12" />
-            </header>
+          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-5 space-y-5">
+            <MfTitleBar
+              title={<h1 className={MF_TITLE_CLASS}>Dashboard</h1>}
+              actions={
+                <Link href="/settings" aria-label="Settings" onClick={() => triggerHaptic(8)} className={`${MF_TITLE_BUTTON_CLASS} bg-surface-sub text-foreground`}>
+                  <Settings className="w-[22px] h-[22px]" aria-hidden="true" />
+                </Link>
+              }
+            />
 
             <div>
               <WeeklyNutritionHero summary={summary} weeklyDays={calendarWeekDays} energyDays={energyDays} onSelectDate={(iso) => navigateDate(iso)} />

@@ -1,5 +1,6 @@
 'use client';
 
+import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
 import { ClassicLogPage } from '@/components/classic/classic-log-page';
@@ -22,6 +23,20 @@ function getTodayIsoDate(): string {
   const month = String(d.getMonth() + 1).padStart(2, '0');
   const day = String(d.getDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** Title for a day other than today: Yesterday / Tomorrow, else "Mon, Dec 7", short enough for the title bar. */
+function shortTitle(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  const date = new Date(y, (m || 1) - 1, d || 1);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const diff = Math.round((date.getTime() - today.getTime()) / 86_400_000);
+  if (diff === -1) return 'Yesterday';
+  if (diff === 1) return 'Tomorrow';
+  return `${SHORT_DAYS[date.getDay()]}, ${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
 function formatDisplayDate(iso: string): { label: string; isToday: boolean } {
@@ -109,55 +124,57 @@ function MfLogPage() {
   };
 
 
-  const titleText = isToday ? 'Today' : label;
-  const roundBtn = 'touch-target w-12 h-12 rounded-full flex items-center justify-center shrink-0 transition-colors';
+  const titleText = isToday ? 'Today' : shortTitle(activeDate);
+  const roundBtn = MF_TITLE_BUTTON_CLASS;
 
   return (
     <AppShell>
       <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="min-h-[100dvh]">
       <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-4'} space-y-4`}>
-            <header data-ptr-pin className="flex items-center justify-between gap-2">
-              <div className="min-w-0 flex-1">
+          <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-4'} space-y-4`}>
+            <MfTitleBar
+              title={
                 <DatePickerPopover
                   activeDate={activeDate}
                   onSelectDate={handleSelectDate}
                   align="left"
                   trigger={
-                    <button type="button" title="Choose date" aria-label={`Choose date (${label})`} className="text-left max-w-full">
-                      <h1 suppressHydrationWarning className={`mf-display leading-none text-foreground truncate ${isToday ? 'text-[1.875rem]' : 'text-[1.5rem]'}`}>{titleText}</h1>
+                    <button type="button" title="Choose date" aria-label={`Choose date (${label})`} className="text-left max-w-full min-w-0">
+                      <h1 suppressHydrationWarning className={MF_TITLE_CLASS}>{titleText}</h1>
                     </button>
                   }
                 />
-              </div>
-              <div className="flex items-center gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => { triggerHaptic(8); setCalendarOpen(!calendarOpen); }}
-                  aria-label="Calendar"
-                  aria-pressed={calendarOpen}
-                  className={`${roundBtn} ${calendarOpen ? 'bg-white text-black' : 'bg-surface-sub text-foreground'}`}
-                >
-                  <CalendarDays className="w-[22px] h-[22px]" aria-hidden="true" />
-                </button>
-                <Link href="/log/settings" aria-label="Food Log settings" onClick={() => triggerHaptic(8)} className={`${roundBtn} bg-surface-sub text-foreground`}>
-                  <SlidersHorizontal className="w-[22px] h-[22px]" aria-hidden="true" />
-                </Link>
-                <button
-                  type="button"
-                  onClick={() => { triggerHaptic(8); setMoreSheetOpen(true); }}
-                  aria-label="More options"
-                  className={`${roundBtn} bg-surface-sub text-foreground`}
-                >
-                  <EllipsisVertical className="w-[22px] h-[22px]" aria-hidden="true" />
-                </button>
-                {/* Day stepping for keyboards and screen readers; on touch, swipe the page. */}
-                <button type="button" onClick={handlePrevDay} aria-label="Previous day" className="sr-only focus:not-sr-only">Previous day</button>
-                <button type="button" onClick={handleNextDay} aria-label="Next day" className="sr-only focus:not-sr-only">Next day</button>
-                {!isToday && <button type="button" onClick={handleToday} className="sr-only focus:not-sr-only">Today</button>}
-              </div>
-            </header>
+              }
+              actions={
+                <>
+                  <button
+                    type="button"
+                    onClick={() => { triggerHaptic(8); setCalendarOpen(!calendarOpen); }}
+                    aria-label="Calendar"
+                    aria-pressed={calendarOpen}
+                    className={`${roundBtn} ${calendarOpen ? 'bg-white text-black' : 'bg-surface-sub text-foreground'}`}
+                  >
+                    <CalendarDays className="w-[22px] h-[22px]" aria-hidden="true" />
+                  </button>
+                  <Link href="/log/settings" aria-label="Food Log settings" onClick={() => triggerHaptic(8)} className={`${roundBtn} bg-surface-sub text-foreground`}>
+                    <SlidersHorizontal className="w-[22px] h-[22px]" aria-hidden="true" />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => { triggerHaptic(8); setMoreSheetOpen(true); }}
+                    aria-label="More options"
+                    className={`${roundBtn} bg-surface-sub text-foreground`}
+                  >
+                    <EllipsisVertical className="w-[22px] h-[22px]" aria-hidden="true" />
+                  </button>
+                  {/* Day stepping for keyboards and screen readers; on touch, swipe the page. */}
+                  <button type="button" onClick={handlePrevDay} aria-label="Previous day" className="sr-only focus:not-sr-only">Previous day</button>
+                  <button type="button" onClick={handleNextDay} aria-label="Next day" className="sr-only focus:not-sr-only">Next day</button>
+                  {!isToday && <button type="button" onClick={handleToday} className="sr-only focus:not-sr-only">Today</button>}
+                </>
+              }
+            />
             {calendarOpen ? (
               <MfLogCalendar
                 activeDate={activeDate}
