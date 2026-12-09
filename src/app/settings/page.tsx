@@ -44,7 +44,7 @@ export default function SettingsPage() {
       <PageStagger className="flex flex-col gap-4 sm:gap-5 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
         {/* Compact Header matching Dashboard Obsidian Aesthetic */}
         <StaggerItem>
-        <header className="space-y-2.5">
+        <header data-ptr-pin className="space-y-2.5">
           <div className="flex items-center justify-between gap-2">
             <Link
               href="/"

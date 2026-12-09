@@ -230,6 +230,8 @@ export interface UserGoals {
   lastCheckInAt?: number;
   lastCheckInDismissedAt?: number;
   profile?: UserProfile;
+  /** Day of the week check-ins happen: 0 = Sunday … 6 = Saturday. Default Monday (1). */
+  checkInWeekday?: number;
   /** Goal planner: the weight to reach, in kg. */
   goalWeightKg?: number;
   /** Goal planner: planned change per week as % of body weight (always positive; direction comes from goal vs current). */

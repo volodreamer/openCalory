@@ -200,7 +200,7 @@ export default function RecipesPage() {
     <AppShell>
       <PageStagger className="flex flex-col gap-5 sm:gap-6 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-8">
         <StaggerItem>
-          <header className="flex items-center justify-between gap-3">
+          <header data-ptr-pin className="flex items-center justify-between gap-3">
             <div className="min-w-0">
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-foreground leading-tight truncate">Recipes</h1>
               <p className="text-xs text-muted-foreground mt-0.5 truncate">Saved recipes &amp; custom foods</p>

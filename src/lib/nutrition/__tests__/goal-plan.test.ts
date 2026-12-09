@@ -99,10 +99,19 @@ describe('goal planner', () => {
     expect(currentGoalAsHistory({})).toEqual([]);
   });
 
-  it('counts down to the next weekly check-in', () => {
-    const day = 86_400_000;
-    expect(checkInCountdown({ lastCheckInAt: 0 + 1, updatedAt: 1 }, 1 + 2 * day)).toMatchObject({ daysLeft: 5, due: false });
-    expect(checkInCountdown({ lastCheckInAt: 1, updatedAt: 1 }, 1 + 8 * day)).toMatchObject({ daysLeft: 0, due: true });
+  it('counts down to the next check-in day (Monday unless changed)', () => {
+    const wed = new Date(2026, 11, 9, 17, 30).getTime();
+    const doneMonday = new Date(2026, 11, 7, 9, 0).getTime();
+    const c = checkInCountdown({ lastCheckInAt: doneMonday }, wed);
+    expect(c).toMatchObject({ daysLeft: 5, due: false });
+    expect(c.dayProgress).toBeCloseTo(2 / 7);
+    expect(c.progress).toBeGreaterThan(c.dayProgress);
+    // A goal set today (Wednesday) still counts to Monday.
+    expect(checkInCountdown({ lastCheckInAt: wed - 60_000 }, wed).daysLeft).toBe(5);
+    // Missed Monday's check-in: ready.
+    expect(checkInCountdown({ lastCheckInAt: new Date(2026, 10, 30, 9, 0).getTime() }, wed)).toMatchObject({ due: true });
+    // Check-in day Friday.
+    expect(checkInCountdown({ lastCheckInAt: doneMonday, checkInWeekday: 5 }, new Date(2026, 11, 3, 10, 0).getTime() + 7 * 86_400_000).daysLeft).toBe(1);
   });
 
   it('edits the open goal in place and can reopen the previous one', () => {

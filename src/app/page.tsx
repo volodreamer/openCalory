@@ -307,6 +307,7 @@ function MfHomePage() {
         <StaggerItem>
           <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-3 sm:pt-6 pb-5 space-y-5">
             <header
+              data-ptr-pin
               onTouchStart={(e) => { headerTouchStartX.current = e.touches[0]?.clientX ?? null; }}
               onTouchEnd={(e) => {
                 if (headerTouchStartX.current === null) return;

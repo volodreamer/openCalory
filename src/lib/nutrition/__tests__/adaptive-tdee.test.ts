@@ -16,7 +16,6 @@ import type {
   WeightLogEntry,
 } from '@/types/nutrition';
 
-const DAY = 86_400_000;
 
 function iso(base: string, offset: number): string {
   const [y, m, d] = base.split('-').map(Number);
@@ -303,19 +302,18 @@ describe('buildWeeklyCheckInProposal / applyWeeklyCheckInToGoals', () => {
     expect(applied.weeklyCyclingEnabled).toBeUndefined();
   });
 
-  it('is not eligible within 7 days of last check-in or dismissal', () => {
-    const recent = buildWeeklyCheckInProposal(
-      baseGoals({ lastCheckInDismissedAt: now - 3 * DAY }),
-      readyResult(2100),
-      now,
-    )!;
-    expect(recent.eligible).toBe(false);
-    const old = buildWeeklyCheckInProposal(
-      baseGoals({ lastCheckInAt: now - 8 * DAY }),
-      readyResult(2100),
-      now,
-    )!;
-    expect(old.eligible).toBe(true);
+  it('opens on the check-in weekday (Monday by default) and stays open until done', () => {
+    const wed = new Date(2026, 11, 9, 17, 0).getTime(); // Wednesday
+    const mon = new Date(2026, 11, 14, 9, 0).getTime(); // next Monday
+    const doneMonday = new Date(2026, 11, 7, 8, 0).getTime();
+    const p = (g: Partial<UserGoals>, at: number) => buildWeeklyCheckInProposal(baseGoals(g), readyResult(2100), at)!;
+    expect(p({ lastCheckInAt: doneMonday }, wed).eligible).toBe(false);
+    expect(p({ lastCheckInAt: doneMonday }, mon).eligible).toBe(true);
+    expect(p({ lastCheckInDismissedAt: mon - 3600_000 }, mon).eligible).toBe(false);
+    // Missed last Monday: still open on Wednesday.
+    expect(p({ lastCheckInAt: new Date(2026, 10, 30, 8, 0).getTime() }, wed).eligible).toBe(true);
+    // A Sunday check-in day.
+    expect(p({ lastCheckInAt: doneMonday, checkInWeekday: 0 }, new Date(2026, 11, 13, 7, 0).getTime()).eligible).toBe(true);
   });
 
   it('syncs top-level dailyCalories and macros to computeWeeklyScheduleAverage(proposedSchedule) even when initial top-level targets drifted', () => {

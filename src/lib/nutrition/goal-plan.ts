@@ -1,5 +1,5 @@
 import { computeWeeklyScheduleAverage, WEEKDAY_KEYS } from '@/lib/nutrition/goals';
-import { rebaseTargets, type AdaptiveTdeeResult } from '@/lib/nutrition/adaptive-tdee';
+import { DEFAULT_CHECK_IN_WEEKDAY, lastCheckInDayStart, rebaseTargets, type AdaptiveTdeeResult } from '@/lib/nutrition/adaptive-tdee';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
 import type { DailyMacroTargets, GoalHistoryEntry, UserGoals, WeekdayKey } from '@/types/nutrition';
 
@@ -218,13 +218,28 @@ export function currentGoalAsHistory(goals: Pick<UserGoals, 'goalWeightKg' | 'go
   }];
 }
 
-/** Days until the next weekly check-in and how far through the week we are (0-1). */
-export function checkInCountdown(goals: Pick<UserGoals, 'lastCheckInAt' | 'lastCheckInDismissedAt' | 'updatedAt'>, now: number): { daysLeft: number; progress: number; due: boolean } {
-  const WEEK = 7 * 86_400_000;
-  const last = Math.max(goals.lastCheckInAt ?? 0, goals.lastCheckInDismissedAt ?? 0) || goals.updatedAt || now;
-  const elapsed = Math.max(0, now - last);
-  if (elapsed >= WEEK) return { daysLeft: 0, progress: 1, due: true };
-  return { daysLeft: Math.ceil((WEEK - elapsed) / 86_400_000), progress: elapsed / WEEK, due: false };
+/**
+ * Countdown to the next weekly check-in, which falls on a fixed weekday (Monday by default).
+ * progress: how far through the week we are (outer ring); dayProgress: whole days only (inner ring).
+ * due: a check-in day has passed since the last check-in and it hasn't been done yet.
+ */
+export function checkInCountdown(
+  goals: Pick<UserGoals, 'lastCheckInAt' | 'lastCheckInDismissedAt' | 'checkInWeekday'>,
+  now: number,
+): { daysLeft: number; progress: number; dayProgress: number; due: boolean } {
+  const weekday = goals.checkInWeekday ?? DEFAULT_CHECK_IN_WEEKDAY;
+  const start = lastCheckInDayStart(now, weekday);
+  const lastTouch = Math.max(goals.lastCheckInAt ?? 0, goals.lastCheckInDismissedAt ?? 0);
+  if (lastTouch > 0 && lastTouch < start) return { daysLeft: 0, progress: 1, dayProgress: 1, due: true };
+  const elapsed = now - start;
+  const todayDow = new Date(now).getDay();
+  const daysLeft = ((weekday - todayDow + 7) % 7) || 7;
+  return {
+    daysLeft,
+    progress: Math.min(1, elapsed / (7 * 86_400_000)),
+    dayProgress: Math.floor(elapsed / 86_400_000) / 7,
+    due: false,
+  };
 }
 
 /** Name for a pace, as shown above the goal rate slider. */

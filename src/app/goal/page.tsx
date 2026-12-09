@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import Link from 'next/link';
-import { Activity, CalendarCheck, CheckCircle2, Hourglass, Pencil, Plus, RotateCcw, Scale, Target, TrendingUp } from 'lucide-react';
+import { Activity, CalendarCheck, Check, CheckCircle2, Hourglass, MoreVertical, Pencil, Plus, RotateCcw, Scale, Target, TrendingUp } from 'lucide-react';
 import { MfBottomSheet } from '@/components/log/mf-log-more-sheet';
 import { db } from '@/lib/db/opencalory-db';
 import { triggerHaptic } from '@/lib/motion';
@@ -10,7 +10,7 @@ import { AppShell } from '@/components/shell/app-shell';
 import { MfRowLink, MfSectionHeader } from '@/components/dashboard/mf/mf-cards';
 import { fmtSigned, useInsightsData } from '@/components/insights/insights-shared';
 import { checkInCountdown, currentGoalAsHistory, previousGoal, reopenPreviousGoal, resolveExpenditure } from '@/lib/nutrition/goal-plan';
-import { toLocalIsoDate } from '@/lib/nutrition/adaptive-tdee';
+import { DEFAULT_CHECK_IN_WEEKDAY, toLocalIsoDate } from '@/lib/nutrition/adaptive-tdee';
 import { kgToLb } from '@/lib/nutrition/unit-conversion';
 import { WEEKDAY_KEYS } from '@/lib/nutrition/goals';
 import type { DailyMacroTargets, GoalHistoryEntry, UserGoals } from '@/types/nutrition';
@@ -18,6 +18,9 @@ import type { DailyMacroTargets, GoalHistoryEntry, UserGoals } from '@/types/nut
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const shortDay = (ms: number) => { const d = new Date(ms); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
 const longDay = (ms: number) => { const d = new Date(ms); return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+/** Save time, outside components so render stays pure. */
+const nowStamp = () => Date.now();
+const WEEKDAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const DIRECTION_TITLE = { lose: 'Weight Loss Goal', gain: 'Weight Gain Goal', maintain: 'Maintenance Goal' } as const;
 const DIRECTION_WORD = { lose: 'Loss', gain: 'Gain', maintain: 'Maintain' } as const;
 
@@ -34,6 +37,14 @@ export default function StrategyPage() {
 function StrategyContent() {
   const { loaded, goals, adaptive, unit, nowMs, today } = useInsightsData();
   const [confirmReopen, setConfirmReopen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  const checkInDay = goals.checkInWeekday ?? DEFAULT_CHECK_IN_WEEKDAY;
+  const setCheckInDay = async (weekday: number) => {
+    triggerHaptic(8);
+    const before = await db.userGoals.get('active');
+    if (before) await db.userGoals.put({ ...before, checkInWeekday: weekday, updatedAt: nowStamp() });
+    setOptionsOpen(false);
+  };
   const toUnit = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
   const countdown = checkInCountdown(goals, nowMs);
 
@@ -53,7 +64,7 @@ function StrategyContent() {
     const before = await db.userGoals.get('active');
     const currentKg = adaptive.latestTrendKg ?? before?.profile?.weightKg;
     if (!before || currentKg === undefined || currentKg === null) return;
-    const next = reopenPreviousGoal(before, currentKg, resolveExpenditure(adaptive, before).kcal, today, Date.now());
+    const next = reopenPreviousGoal(before, currentKg, resolveExpenditure(adaptive, before).kcal, today, nowStamp());
     if (next) {
       triggerHaptic(12);
       await db.userGoals.put(next);
@@ -64,8 +75,18 @@ function StrategyContent() {
   return (
     <div className="pb-10">
       <div className="mf-hero-band px-4 sm:px-6 pt-3 sm:pt-6 pb-6">
-        <h1 className="mf-display text-[1.875rem] leading-none text-foreground">Strategy</h1>
-        <CheckInRing daysLeft={countdown.daysLeft} progress={countdown.progress} due={countdown.due} />
+        <header data-ptr-pin className="flex items-center justify-between gap-3">
+          <h1 className="mf-display text-[1.875rem] leading-none text-foreground">Strategy</h1>
+          <button
+            type="button"
+            onClick={() => { triggerHaptic(6); setOptionsOpen(true); }}
+            aria-label="Strategy options"
+            className="w-12 h-12 -my-2 rounded-full bg-[#333] text-foreground flex items-center justify-center"
+          >
+            <MoreVertical className="w-5 h-5" aria-hidden="true" />
+          </button>
+        </header>
+        <CheckInRing daysLeft={countdown.daysLeft} progress={countdown.progress} dayProgress={countdown.dayProgress} due={countdown.due} />
         <div className="flex items-center justify-center gap-8 mt-2">
           <Link href={current ? '/goal/edit' : '/goal/edit?new=1'} className="inline-flex items-center gap-2 text-[1.0625rem] text-foreground py-2">
             <Target className="w-6 h-6 text-[var(--mf-weigh-in,#5cba85)]" aria-hidden="true" /> Goal
@@ -132,6 +153,27 @@ function StrategyContent() {
             </section>
           )}
 
+          <MfBottomSheet open={optionsOpen} title="Check-In Day" onClose={() => setOptionsOpen(false)} testId="check-in-day-sheet">
+            <div className="px-5 pt-1 pb-6">
+              <p className="text-sm text-muted-foreground pb-3">Your weekly check-in opens on this day and stays open until you do it.</p>
+              <div role="radiogroup" aria-label="Check-in day" className="divide-y divide-[#333]">
+                {[1, 2, 3, 4, 5, 6, 0].map((wd) => ({ name: WEEKDAY_NAMES[wd], wd })).map(({ name, wd }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    role="radio"
+                    aria-checked={wd === checkInDay}
+                    onClick={() => void setCheckInDay(wd)}
+                    className="w-full flex items-center justify-between py-3.5 text-[1.0625rem] text-foreground"
+                  >
+                    {name}
+                    {wd === checkInDay && <Check className="w-5 h-5" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </MfBottomSheet>
+
           <MfBottomSheet open={confirmReopen} title="Delete Goal & Reopen Previous" onClose={() => setConfirmReopen(false)} testId="reopen-goal-sheet">
             <div className="px-5 pt-2 pb-6 space-y-5">
               <p className="text-[1.0625rem] text-foreground/90 leading-relaxed">
@@ -170,25 +212,25 @@ function GoalStat({ value, unit, label }: { value: string; unit: string; label: 
 }
 
 /** Countdown ring to the next weekly check-in: two thin concentric arcs on faint tracks. */
-function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: number; due: boolean }) {
+function CheckInRing({ daysLeft, progress, dayProgress, due }: { daysLeft: number; progress: number; dayProgress: number; due: boolean }) {
   const size = 196, stroke = 4;
   const outer = size / 2 - stroke, inner = outer - 11;
-  const arc = (r: number) => {
+  const arc = (r: number, p: number) => {
     const c = 2 * Math.PI * r;
-    return { c, dash: `${c * progress} ${c}` };
+    return `${c * p} ${c}`;
   };
-  const o = arc(outer), i = arc(inner);
   const TRACK = '#2c2c2c';
   return (
     <div className="relative mx-auto mt-8 mb-4" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+      {/* Arcs start at 3 o'clock and run clockwise, as in MacroFactor. */}
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke={TRACK} strokeWidth={stroke} />
         <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke={TRACK} strokeWidth={stroke} />
         {progress > 0.015 && (
-          <>
-            <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke="var(--mf-weigh-in,#5cba85)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={o.dash} />
-            <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#f5f5f5" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={i.dash} />
-          </>
+          <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke="var(--mf-weigh-in,#5cba85)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={arc(outer, progress)} />
+        )}
+        {dayProgress > 0.015 && (
+          <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#f5f5f5" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={arc(inner, dayProgress)} />
         )}
       </svg>
       {/* Day count sits on the exact centre; the caption hangs just below it. */}

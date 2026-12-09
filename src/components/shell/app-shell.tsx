@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useCallback, useState, useEffect, useRef } from "react";
+import { PullToRefresh } from "@/components/shell/pull-to-refresh";
 import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { AnimatePresence } from "motion/react";
@@ -198,6 +199,13 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
     };
   }, [isLocalOnly, syncAuthLocked]);
 
+  /** Pull-to-refresh: fetch the latest from your server (when sync is on). */
+  const refreshNow = useCallback(async () => {
+    if (!isLocalOnly && !useLoggerStore.getState().syncAuthLocked && isCloudSyncEnabled()) {
+      await syncWithCentralDb(db).catch((err) => console.error("Refresh sync failed:", err));
+    }
+  }, [isLocalOnly]);
+
   const handleAction = (action: QuickActionType) => {
     triggerHaptic(8);
     setIsDockOpen(false);
@@ -227,7 +235,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
 
         <AnimatePresence initial={false}>
           <PageTransitionStage routeKey={pathname} direction={routeDirection} className="flex-1 flex flex-col w-full">
-            {children}
+            <PullToRefresh onRefresh={refreshNow}>{children}</PullToRefresh>
           </PageTransitionStage>
         </AnimatePresence>
 
