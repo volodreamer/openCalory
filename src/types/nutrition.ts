@@ -133,6 +133,17 @@ export interface WeightLogEntry {
   updatedAt: number;
 }
 
+export interface GoalHistoryEntry {
+  startedAt: number;
+  endedAt?: number;
+  /** Trend weight when the goal started / ended, kg. */
+  startKg: number;
+  endKg?: number;
+  goalKg: number;
+  ratePct: number;
+  direction: 'lose' | 'maintain' | 'gain';
+}
+
 /** One body measurement on one day: body fat %, or a tape measurement in cm. */
 export interface BodyMetricEntry {
   id: string;
@@ -225,5 +236,7 @@ export interface UserGoals {
   goalRatePctPerWeek?: number;
   /** When the current goal was set (epoch ms). */
   goalSetAt?: number;
+  /** Every goal set with the planner, oldest first; the last one without endedAt is current. */
+  goalHistory?: GoalHistoryEntry[];
   updatedAt: number;
 }

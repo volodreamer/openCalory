@@ -1,7 +1,7 @@
 import { computeWeeklyScheduleAverage, WEEKDAY_KEYS } from '@/lib/nutrition/goals';
 import { rebaseTargets, type AdaptiveTdeeResult } from '@/lib/nutrition/adaptive-tdee';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import type { DailyMacroTargets, UserGoals, WeekdayKey } from '@/types/nutrition';
+import type { DailyMacroTargets, GoalHistoryEntry, UserGoals, WeekdayKey } from '@/types/nutrition';
 
 export type GoalDirection = 'lose' | 'maintain' | 'gain';
 
@@ -86,7 +86,7 @@ export function projectGoalPath(plan: GoalPlan, today: string): Array<{ date: st
 }
 
 /** Saves the plan as the active goal and resets calorie targets to match it. */
-export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: number): UserGoals {
+export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: number, legacyStartKg?: number): UserGoals {
   const cycling = !!goals.weeklyCyclingEnabled && !!goals.weeklySchedule;
   const avg = cycling ? computeWeeklyScheduleAverage(goals.weeklySchedule!) : null;
   const current: DailyMacroTargets = avg ?? {
@@ -124,8 +124,17 @@ export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: numb
     };
   }
 
+  const r1 = (kg: number) => Math.round(kg * 10) / 10;
+  const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+  // The open goal ends now; one set earlier today is simply replaced rather than kept as history.
+  const history: GoalHistoryEntry[] = (goals.goalHistory ?? currentGoalAsHistory(goals, legacyStartKg))
+    .filter((h) => h.endedAt !== undefined || !sameDay(h.startedAt, now))
+    .map((h) => (h.endedAt === undefined ? { ...h, endedAt: now, endKg: r1(plan.currentKg) } : h));
+  history.push({ startedAt: now, startKg: r1(plan.currentKg), goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction });
+
   return {
     ...goals,
+    goalHistory: history,
     dailyCalories: top.calories,
     proteinG: top.proteinG,
     carbsG: top.carbsG,
@@ -137,6 +146,33 @@ export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: numb
     goalWeightKg: Math.round(plan.goalKg * 10) / 10,
     goalRatePctPerWeek: plan.ratePct,
     goalSetAt: now,
+    // A new goal resets targets, so the next weekly check-in is a week from now.
+    lastCheckInAt: now,
     updatedAt: now,
   };
+}
+
+/**
+ * Goals set before history was kept: treat the saved goal as one open entry.
+ * Its start weight is unknown, so the goal weight stands in until it ends.
+ */
+export function currentGoalAsHistory(goals: Pick<UserGoals, 'goalWeightKg' | 'goalRatePctPerWeek' | 'goalSetAt' | 'goalHistory'>, startKg?: number): GoalHistoryEntry[] {
+  if (goals.goalWeightKg === undefined || goals.goalSetAt === undefined) return [];
+  const s = startKg ?? goals.goalWeightKg;
+  return [{
+    startedAt: goals.goalSetAt,
+    startKg: Math.round(s * 10) / 10,
+    goalKg: goals.goalWeightKg,
+    ratePct: goals.goalRatePctPerWeek ?? 0,
+    direction: directionFor(s, goals.goalWeightKg),
+  }];
+}
+
+/** Days until the next weekly check-in and how far through the week we are (0-1). */
+export function checkInCountdown(goals: Pick<UserGoals, 'lastCheckInAt' | 'lastCheckInDismissedAt' | 'updatedAt'>, now: number): { daysLeft: number; progress: number; due: boolean } {
+  const WEEK = 7 * 86_400_000;
+  const last = Math.max(goals.lastCheckInAt ?? 0, goals.lastCheckInDismissedAt ?? 0) || goals.updatedAt || now;
+  const elapsed = Math.max(0, now - last);
+  if (elapsed >= WEEK) return { daysLeft: 0, progress: 1, due: true };
+  return { daysLeft: Math.ceil((WEEK - elapsed) / 86_400_000), progress: elapsed / WEEK, due: false };
 }
