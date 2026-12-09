@@ -2,13 +2,13 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'openCalory',
-    short_name: 'openCalory',
+    name: 'OpenFactor',
+    short_name: 'OpenFactor',
     description: 'Offline-first, adherence-neutral calorie & macro tracking PWA',
     start_url: '/',
     display: 'standalone',
-    background_color: '#121316',
-    theme_color: '#121316',
+    background_color: '#000000',
+    theme_color: '#141414',
     icons: [
       {
         src: '/icons/icon-192.png',
@@ -19,6 +19,19 @@ export default function manifest(): MetadataRoute.Manifest {
         src: '/icons/icon-512.png',
         sizes: '512x512',
         type: 'image/png',
+      },
+      // Android adaptive icons crop to a circle/squircle: these keep the mark in the safe zone.
+      {
+        src: '/icons/icon-maskable-192.png',
+        sizes: '192x192',
+        type: 'image/png',
+        purpose: 'maskable',
+      },
+      {
+        src: '/icons/icon-maskable-512.png',
+        sizes: '512x512',
+        type: 'image/png',
+        purpose: 'maskable',
       },
     ],
   };
