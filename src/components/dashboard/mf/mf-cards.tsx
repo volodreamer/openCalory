@@ -32,23 +32,25 @@ export interface MfMetricCardProps {
 
 /** MacroFactor-style 2-up card: title, subtitle, small visual, divider, value + chevron. */
 export function MfMetricCard({ title, subtitle, value, unit, href, onClick, ariaLabel, children }: MfMetricCardProps) {
+  // Layout measured from MacroFactor (384pt screen): title cap 20.8 from the top, subtitle cap 43.2,
+  // chart centred 88.3 down, divider at 114.9, value cap at 129.1, card 154.1 tall.
   const body = (
     <>
-      <div className="min-w-0">
-        <div className="mf-card-title text-foreground truncate">{title}</div>
-        <div className="mf-card-subtitle truncate">{subtitle}</div>
+      <div className="min-w-0 pt-[20.8px]">
+        <div className="mf-card-title text-foreground truncate leading-none [text-box:trim-both_cap_alphabetic]">{title}</div>
+        <div className="mf-card-subtitle truncate leading-none [text-box:trim-both_cap_alphabetic] mt-[9.4px]">{subtitle}</div>
       </div>
-      <div className="h-12 flex items-center min-w-0">{children}</div>
-      <div className="mf-divider pt-3 flex items-center justify-between gap-1 min-w-0">
-        <span className="mf-card-value text-foreground whitespace-nowrap truncate">
+      <div className="h-[42.7px] mt-[13.65px] flex items-center min-w-0">{children}</div>
+      <div className="mt-[5.25px] border-t border-[#333] pt-[13.2px] flex items-center justify-between gap-1 min-w-0">
+        <span className="mf-card-value text-foreground whitespace-nowrap truncate leading-none [text-box:trim-both_cap_alphabetic]">
           {value}
-          {unit && <span className="text-[0.9375rem] font-normal text-muted-foreground ml-1">{unit}</span>}
+          {unit && <span className="text-[14px] font-normal text-muted-foreground ml-1">{unit}</span>}
         </span>
-        <ChevronRight className="w-5 h-5 text-muted-foreground shrink-0" aria-hidden="true" />
+        <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 -my-1" aria-hidden="true" />
       </div>
     </>
   );
-  const cls = 'mf-card p-4 sm:p-5 flex flex-col gap-3 min-w-0 text-left tactile-press';
+  const cls = 'mf-card px-[15px] pb-3 h-[154.1px] flex flex-col min-w-0 text-left tactile-press';
   if (href) {
     return (
       <Link href={href} aria-label={ariaLabel} onClick={() => triggerHaptic(6)} className={cls}>
@@ -102,17 +104,15 @@ export function MfTargetBar({ value, target, color }: { value: number; target: n
 }
 
 /** 3×10 grid of squares for the last 30 days (habit heatmaps). */
-export function MfHabitGrid({ days, color, label, onSelectDate }: { days: { date: string; level: 0 | 1 | 2 }[]; color: string; label: string; onSelectDate?: (iso: string) => void }) {
+/** 30-day habit grid. The squares are plain cells (the whole card is the tap target), so no button sits inside another. */
+export function MfHabitGrid({ days, color, label }: { days: { date: string; level: 0 | 1 | 2 }[]; color: string; label: string; onSelectDate?: (iso: string) => void }) {
+  const done = days.filter((d) => d.level > 0).length;
   return (
-    <div role="group" aria-label={label} className="grid grid-cols-10 gap-[3px] w-full">
+    <div role="img" aria-label={`${label}: ${done} of ${days.length} days`} className="grid grid-cols-10 gap-[3px] w-full">
       {days.map((d) => (
-        <button
+        <span
           key={d.date}
-          type="button"
-          tabIndex={-1}
-          onClick={(e) => { e.preventDefault(); e.stopPropagation(); onSelectDate?.(d.date); }}
           title={d.date}
-          aria-label={`${d.date}${d.level ? ' logged' : ' not logged'}`}
           className="aspect-square w-full rounded-[2px]"
           style={{ backgroundColor: d.level === 0 ? 'var(--surface-sub)' : color, opacity: d.level === 1 ? 0.45 : 1 }}
         />

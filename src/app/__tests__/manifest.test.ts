@@ -16,7 +16,7 @@ describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
       expect(m.start_url).toBe('/');
       expect(m.display).toBe('standalone');
       expect(m.background_color).toBe('#000000');
-      expect(m.theme_color).toBe('#141414');
+      expect(m.theme_color).toBe('#1f1f1f');
       // Android adaptive (maskable) icons keep the OpenFactor mark inside the safe zone.
       const maskable = m.icons?.filter((i) => i.purpose === 'maskable').map((i) => i.sizes);
       expect(maskable).toEqual(['192x192', '512x512']);

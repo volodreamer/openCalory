@@ -297,13 +297,13 @@ function MfHomePage() {
   const weighInsThisWeek = weighInGrid.slice(-7).filter((d) => d.level > 0).length;
   const loggedThisWeek = foodLogGrid.slice(-7).filter((d) => d.level > 0).length;
   const fmt1 = (n: number) => n.toFixed(1);
-  const fmt0 = (n: number) => Math.round(n).toLocaleString('en-US');
+  const fmt0 = (n: number) => String(Math.round(n));
 
   return (
     <AppShell>
-      <PageStagger className="flex flex-col gap-8 px-4 sm:px-6 lg:px-8 pb-8">
+      <PageStagger className="flex flex-col gap-[19.5px] px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-5 space-y-5">
+          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-0 space-y-3">
             <MfTitleBar
               title={<h1 className={MF_TITLE_CLASS}>Dashboard</h1>}
               actions={
@@ -367,9 +367,9 @@ function MfHomePage() {
         </AnimatePresence>
 
         <div className="flex flex-col gap-8">
-          <section aria-labelledby="insights-heading" className="space-y-3">
+          <section aria-labelledby="insights-heading" className="space-y-[14.3px]">
             <MfSectionHeader id="insights-heading" title="Insights & Analytics" href="/trends" />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-[17px]">
               <MfMetricCard
                 title="Expenditure"
                 subtitle={adaptive.status === 'ready' ? 'Last 7 Days' : 'Estimate'}
@@ -391,9 +391,9 @@ function MfHomePage() {
             </div>
           </section>
 
-          <section aria-labelledby="habits-heading" className="space-y-3">
+          <section aria-labelledby="habits-heading" className="space-y-[14.3px]">
             <MfSectionHeader id="habits-heading" title="Habits" />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-[17px]">
               <MfMetricCard title="Weigh-In" subtitle="Last 30 Days" value={`${weighInsThisWeek}/7`} unit="this week" onClick={() => openSheet('weight')} ariaLabel="Log weigh-in">
                 <MfHabitGrid days={weighInGrid} color="var(--mf-weigh-in)" label="Weigh-ins over the last 30 days" onSelectDate={(iso) => navigateDate(iso)} />
               </MfMetricCard>
@@ -403,9 +403,9 @@ function MfHomePage() {
             </div>
           </section>
 
-          <section aria-labelledby="body-heading" className="space-y-3">
+          <section aria-labelledby="body-heading" className="space-y-[14.3px]">
             <MfSectionHeader id="body-heading" title="Body Metrics" href="/body" />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-[17px]">
               <MfMetricCard
                 title="Scale Weight"
                 subtitle="Last 7 Entries"
@@ -435,9 +435,9 @@ function MfHomePage() {
             </div>
           </section>
 
-          <section aria-labelledby="nutrition-heading" className="space-y-3">
+          <section aria-labelledby="nutrition-heading" className="space-y-[14.3px]">
             <MfSectionHeader id="nutrition-heading" title="Nutrition" href="/log" />
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-[17px]">
               <MfMetricCard title="Calories" subtitle={dateInfo.isToday ? 'Today' : 'Selected Day'} value={fmt0(summary.calories.consumed)} unit="kcal" href="/log">
                 <MfTargetBar value={summary.calories.consumed} target={summary.calories.target} color="var(--macro-calories)" />
               </MfMetricCard>
