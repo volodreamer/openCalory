@@ -297,13 +297,13 @@ function MfHomePage() {
   const weighInsThisWeek = weighInGrid.slice(-7).filter((d) => d.level > 0).length;
   const loggedThisWeek = foodLogGrid.slice(-7).filter((d) => d.level > 0).length;
   const fmt1 = (n: number) => n.toFixed(1);
-  const fmt0 = (n: number) => Math.round(n).toLocaleString('en-US');
+  const fmt0 = (n: number) => String(Math.round(n));
 
   return (
     <AppShell>
-      <PageStagger className="flex flex-col gap-8 px-4 sm:px-6 lg:px-8 pb-8">
+      <PageStagger className="flex flex-col gap-5 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-5 space-y-5">
+          <div className="mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 pb-0 space-y-3">
             <MfTitleBar
               title={<h1 className={MF_TITLE_CLASS}>Dashboard</h1>}
               actions={

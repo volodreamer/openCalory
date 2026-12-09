@@ -36,10 +36,10 @@ export function MfMetricCard({ title, subtitle, value, unit, href, onClick, aria
     <>
       <div className="min-w-0">
         <div className="mf-card-title text-foreground truncate">{title}</div>
-        <div className="mf-card-subtitle truncate">{subtitle}</div>
+        <div className="mf-card-subtitle truncate mt-0.5">{subtitle}</div>
       </div>
-      <div className="h-12 flex items-center min-w-0">{children}</div>
-      <div className="mf-divider pt-3 flex items-center justify-between gap-1 min-w-0">
+      <div className="h-11 flex items-center min-w-0">{children}</div>
+      <div className="mf-divider pt-2.5 flex items-center justify-between gap-1 min-w-0">
         <span className="mf-card-value text-foreground whitespace-nowrap truncate">
           {value}
           {unit && <span className="text-[0.9375rem] font-normal text-muted-foreground ml-1">{unit}</span>}
@@ -48,7 +48,7 @@ export function MfMetricCard({ title, subtitle, value, unit, href, onClick, aria
       </div>
     </>
   );
-  const cls = 'mf-card p-4 sm:p-5 flex flex-col gap-3 min-w-0 text-left tactile-press';
+  const cls = 'mf-card p-3.5 sm:p-5 flex flex-col gap-2.5 min-w-0 text-left tactile-press';
   if (href) {
     return (
       <Link href={href} aria-label={ariaLabel} onClick={() => triggerHaptic(6)} className={cls}>

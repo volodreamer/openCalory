@@ -309,7 +309,7 @@ describe('Dashboard refinements (cycling targets, AI Meal Ideas, Weight Trend)',
 
     // Resolved cycling target (2,450 kcal instead of base 2,000)
     await waitFor(() => {
-      expect(screen.getAllByText(/2,450/).length).toBeGreaterThan(0);
+      expect(screen.getAllByText(/2,?450/).length).toBeGreaterThan(0);
     });
 
     // Latest Weight Trend trigger displays trend/scale weight

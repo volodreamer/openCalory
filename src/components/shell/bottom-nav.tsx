@@ -77,9 +77,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.34, ease: EASE_EXPRESSIVE }}
           >
-            <div className="bg-background pt-2.5 pointer-events-auto">
-            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2.5 flex items-center gap-2.5">
-              <div className="flex-1 min-w-0 rounded-full h-14 pl-4 pr-2 bg-[#2a2a2a] flex items-center gap-1.5">
+            <div className="bg-background pt-2 pointer-events-auto">
+            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2 flex items-center gap-2.5">
+              <div className="flex-1 min-w-0 rounded-full h-11 pl-3.5 pr-1.5 bg-[#2a2a2a] flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -93,7 +93,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   className="w-5 h-5 text-foreground shrink-0 transition-transform duration-200 group-hover:scale-110"
                   aria-hidden="true"
                 />
-                <span className="text-[1.0625rem] truncate">
+                <span className="text-[0.9375rem] truncate">
                   Search for a food
                 </span>
               </button>
@@ -135,7 +135,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                       onDirectAction("ai-scan");
                     }}
                     aria-label="Open photo scanner"
-                    className="touch-target tactile-press w-14 h-14 shrink-0 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground"
+                    className="touch-target tactile-press w-11 h-11 shrink-0 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground"
                   >
                     <Sparkles className="w-5 h-5" aria-hidden="true" />
                   </button>
