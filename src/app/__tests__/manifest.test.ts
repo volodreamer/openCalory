@@ -65,13 +65,13 @@ describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
   });
 
   describe('public/sw.js Service Worker file', () => {
-    it('implements required offline caching strategies and precache list (v7 with /wasm/sqlite3.wasm, /wasm/fts-ranker.wasm & network-only 21MB catalog archive)', () => {
+    it('implements required offline caching strategies and precache list (v8 with /wasm/sqlite3.wasm, /wasm/fts-ranker.wasm & network-only 21MB catalog archive)', () => {
       const swPath = path.resolve(process.cwd(), 'public/sw.js');
       expect(fs.existsSync(swPath)).toBe(true);
       const sw = fs.readFileSync(swPath, 'utf-8');
 
       // Version bump
-      expect(sw).toContain("CACHE_NAME = 'opencalory-v7'");
+      expect(sw).toContain("CACHE_NAME = 'opencalory-v8'");
 
       // Precache assets: includes /wasm/sqlite3.wasm and /wasm/fts-ranker.wasm, excludes 21MB /data/food-catalog.db.gz (persisted in OPFS)
       const precacheMatch = sw.match(/const\s+PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\]/);

@@ -1,6 +1,6 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-// v7: OpenFactor icons + new pages (bumping the name drops the old cached icons).
-const CACHE_NAME = 'opencalory-v7';
+// v8: OpenFactor icons (O over F) + new pages (bumping the name drops the old cached icons).
+const CACHE_NAME = 'opencalory-v8';
 
 const PRECACHE_ASSETS = [
   '/',
