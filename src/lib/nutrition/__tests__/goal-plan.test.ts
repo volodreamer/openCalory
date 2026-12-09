@@ -1,0 +1,73 @@
+import { describe, expect, it } from 'vitest';
+import {
+  MIN_DAILY_CALORIES,
+  applyGoalPlanToGoals,
+  buildGoalPlan,
+  directionFor,
+  projectGoalPath,
+  resolveExpenditure,
+} from '@/lib/nutrition/goal-plan';
+import { UserGoalsSchema } from '@/lib/db/backup';
+import type { UserGoals } from '@/types/nutrition';
+
+const goals: UserGoals = {
+  id: 'active', dailyCalories: 1800, proteinG: 150, carbsG: 170, fatG: 55, fiberG: 25,
+  micronutrientTargets: {}, updatedAt: 1,
+};
+
+describe('goal planner', () => {
+  it('works out direction with a small maintenance band', () => {
+    expect(directionFor(80, 79.8)).toBe('maintain');
+    expect(directionFor(80, 75)).toBe('lose');
+    expect(directionFor(80, 85)).toBe('gain');
+  });
+
+  it('turns a weekly % rate into calories and a target date', () => {
+    const plan = buildGoalPlan({ currentKg: 80, goalKg: 76, ratePct: 0.5, expenditure: 2400, today: '2026-12-09' });
+    expect(plan.kgPerWeek).toBeCloseTo(-0.4);
+    expect(plan.deltaKcal).toBe(-440);
+    expect(plan.dailyCalories).toBe(1960);
+    expect(plan.weeks).toBeCloseTo(10);
+    expect(plan.targetDate).toBe('2027-02-17');
+    const path = projectGoalPath(plan, '2026-12-09');
+    expect(path[0]).toEqual({ date: '2026-12-09', kg: 80 });
+    expect(path.at(-1)).toEqual({ date: '2027-02-17', kg: 76 });
+  });
+
+  it('never sets calories below the minimum and says so', () => {
+    const plan = buildGoalPlan({ currentKg: 60, goalKg: 50, ratePct: 1, expenditure: 1600, today: '2026-12-09' });
+    expect(plan.dailyCalories).toBe(MIN_DAILY_CALORIES);
+    expect(plan.flooredAtMinimum).toBe(true);
+  });
+
+  it('maintenance keeps calories at expenditure with no date', () => {
+    const plan = buildGoalPlan({ currentKg: 80, goalKg: 80.2, ratePct: 0.5, expenditure: 2300, today: '2026-12-09' });
+    expect(plan).toMatchObject({ direction: 'maintain', deltaKcal: 0, dailyCalories: 2300, targetDate: null });
+  });
+
+  it('prefers measured expenditure, then the profile estimate, then current targets', () => {
+    expect(resolveExpenditure({ observedTdee: 2210.4, mifflinEstimate: 2000 }, goals)).toEqual({ kcal: 2210, source: 'observed' });
+    expect(resolveExpenditure({ observedTdee: null, mifflinEstimate: 2000 }, goals)).toEqual({ kcal: 2000, source: 'estimated' });
+    expect(resolveExpenditure({ observedTdee: null, mifflinEstimate: null }, { ...goals, goalDeltaKcal: -300 })).toEqual({ kcal: 2100, source: 'targets' });
+  });
+
+  it('saves the goal and rebalances macros, and the server keeps the new fields', () => {
+    const plan = buildGoalPlan({ currentKg: 80, goalKg: 76, ratePct: 0.5, expenditure: 2400, today: '2026-12-09' });
+    const next = applyGoalPlanToGoals(goals, plan, 5);
+    expect(next).toMatchObject({ dailyCalories: 1960, proteinG: 150, goalDeltaKcal: -440, goalWeightKg: 76, goalRatePctPerWeek: 0.5, goalSetAt: 5, updatedAt: 5 });
+    expect(next.proteinG * 4 + next.fatG * 9 + next.carbsG * 4).toBeGreaterThan(1940);
+    expect(UserGoalsSchema.parse(next)).toMatchObject({ goalWeightKg: 76, goalRatePctPerWeek: 0.5 });
+  });
+
+  it('shifts every day of a weekly schedule by the same amount', () => {
+    const row = { calories: 1800, proteinG: 150, carbsG: 170, fatG: 55, fiberG: 25 };
+    const cycling: UserGoals = {
+      ...goals, weeklyCyclingEnabled: true,
+      weeklySchedule: { mon: row, tue: row, wed: row, thu: row, fri: row, sat: { ...row, calories: 2200 }, sun: { ...row, calories: 2200 } },
+    };
+    const plan = buildGoalPlan({ currentKg: 80, goalKg: 76, ratePct: 0.5, expenditure: 2400, today: '2026-12-09' });
+    const next = applyGoalPlanToGoals(cycling, plan, 5);
+    expect(next.weeklySchedule!.sat.calories - next.weeklySchedule!.mon.calories).toBe(400);
+    expect(Math.abs(next.dailyCalories - 1960)).toBeLessThanOrEqual(5);
+  });
+});

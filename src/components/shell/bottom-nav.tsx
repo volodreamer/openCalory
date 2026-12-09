@@ -41,7 +41,7 @@ const NAV_ITEMS_LEFT: NavItem[] = [
 ];
 
 const NAV_ITEMS_RIGHT: NavItem[] = [
-  { label: "Strategy", href: "/trends", icon: StrategyNavIcon },
+  { label: "Strategy", href: "/goal", icon: StrategyNavIcon, alsoActiveOn: ["/insights", "/trends"] },
   { label: "More", href: "/more", icon: MoreNavIcon, alsoActiveOn: ["/recipes", "/settings"] },
 ];
 

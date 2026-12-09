@@ -21,7 +21,11 @@ function niceTicks(min: number, max: number, count = 4): number[] {
   const step = [1, 2, 2.5, 5, 10].map((s) => s * mag).find((s) => s >= raw) ?? raw;
   const start = Math.floor(min / step) * step;
   const ticks: number[] = [];
-  for (let v = start; v <= max + step * 0.5 && ticks.length < 8; v += step) ticks.push(Number(v.toFixed(4)));
+  // Keep adding ticks until the top one is at or above the highest value, so nothing is clipped.
+  for (let v = start; ticks.length < 10; v += step) {
+    ticks.push(Number(v.toFixed(4)));
+    if (v >= max) break;
+  }
   return ticks;
 }
 

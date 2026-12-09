@@ -422,7 +422,7 @@ function MfHomePage() {
                 subtitle={adaptive.status === 'ready' ? 'Last 7 Days' : 'Estimate'}
                 value={expenditureValue !== null ? fmt0(expenditureValue) : '—'}
                 unit="kcal"
-                href="/trends"
+                href="/insights/expenditure"
               >
                 <MfSparkline values={expenditureValues} color="var(--mf-expenditure)" band emptyLabel="Calibrating…" />
               </MfMetricCard>
@@ -431,7 +431,7 @@ function MfHomePage() {
                 subtitle="Last 7 Days"
                 value={adaptive.latestTrendKg !== null ? fmt1(toUnit(adaptive.latestTrendKg)) : '—'}
                 unit={weightUnit}
-                href="/trends"
+                href="/insights/weight"
               >
                 <MfSparkline values={trendValues} color="var(--mf-weight)" emptyLabel="No weigh-ins yet" />
               </MfMetricCard>
@@ -458,7 +458,7 @@ function MfHomePage() {
                 subtitle="Last 7 Entries"
                 value={scaleEntries.length > 0 ? fmt1(toUnit(scaleEntries[scaleEntries.length - 1].weightKg)) : '—'}
                 unit={weightUnit}
-                href="/trends"
+                href="/insights/weight"
               >
                 <MfSparkline values={scaleEntries.map((w) => toUnit(w.weightKg))} color="var(--mf-weigh-in)" emptyLabel="No weigh-ins yet" />
               </MfMetricCard>

@@ -69,7 +69,9 @@ export const UserGoalsSchema = z.object({
   weeklySchedule: WeeklyScheduleSchema.optional(), weightUnit: z.enum(['kg', 'lb']).optional(),
   unitSystem: z.enum(['metric', 'imperial']).optional(), onboardingCompletedAt: z.number().optional(),
   onboardingDismissedAt: z.number().optional(), lastCheckInAt: z.number().optional(),
-  lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(), updatedAt: z.number(),
+  lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(),
+  goalWeightKg: z.number().optional(), goalRatePctPerWeek: z.number().optional(), goalSetAt: z.number().optional(),
+  updatedAt: z.number(),
 });
 export const WeightLogEntrySchema = z.object({
   id: z.string(), date: z.string(), weightKg: z.number(), note: z.string().optional(),
