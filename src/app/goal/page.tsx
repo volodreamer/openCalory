@@ -85,7 +85,7 @@ function StrategyContent() {
               aria-label="Strategy options"
               className={`${MF_TITLE_BUTTON_CLASS} bg-surface-sub text-foreground`}
             >
-              <MoreVertical className="w-[22px] h-[22px]" aria-hidden="true" />
+              <MoreVertical className="w-[18px] h-[18px]" aria-hidden="true" />
             </button>
           }
         />

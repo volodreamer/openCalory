@@ -155,10 +155,10 @@ function MfLogPage() {
                     aria-pressed={calendarOpen}
                     className={`${roundBtn} ${calendarOpen ? 'bg-white text-black' : 'bg-surface-sub text-foreground'}`}
                   >
-                    <CalendarDays className="w-[22px] h-[22px]" aria-hidden="true" />
+                    <CalendarDays className="w-[18px] h-[18px]" aria-hidden="true" />
                   </button>
                   <Link href="/log/settings" aria-label="Food Log settings" onClick={() => triggerHaptic(8)} className={`${roundBtn} bg-surface-sub text-foreground`}>
-                    <SlidersHorizontal className="w-[22px] h-[22px]" aria-hidden="true" />
+                    <SlidersHorizontal className="w-[18px] h-[18px]" aria-hidden="true" />
                   </Link>
                   <button
                     type="button"
@@ -166,7 +166,7 @@ function MfLogPage() {
                     aria-label="More options"
                     className={`${roundBtn} bg-surface-sub text-foreground`}
                   >
-                    <EllipsisVertical className="w-[22px] h-[22px]" aria-hidden="true" />
+                    <EllipsisVertical className="w-[18px] h-[18px]" aria-hidden="true" />
                   </button>
                   {/* Day stepping for keyboards and screen readers; on touch, swipe the page. */}
                   <button type="button" onClick={handlePrevDay} aria-label="Previous day" className="sr-only focus:not-sr-only">Previous day</button>

@@ -10,7 +10,7 @@ import {
   ScanBarcode,
   Sparkles,
 } from "lucide-react";
-import { useLoggerStore } from "@/stores/logger-store";
+import { getTodayIsoDate, useLoggerStore } from "@/stores/logger-store";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { useLogUiStore } from "@/stores/log-ui-store";
 import {
@@ -163,7 +163,14 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => triggerHaptic(8)}
+                  onClick={() => {
+                    triggerHaptic(8);
+                    // Like MacroFactor, the Dashboard tab always opens on today's week.
+                    if (item.href === "/") {
+                      const today = getTodayIsoDate();
+                      if (useLoggerStore.getState().activeDate !== today) useLoggerStore.getState().setActiveDate(today);
+                    }
+                  }}
                   className={`touch-target tactile-press relative flex flex-col items-center justify-center flex-1 min-w-0 min-h-[44px] py-1.5 rounded-full ${
                     active
                       ? "text-foreground font-semibold"

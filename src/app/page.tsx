@@ -308,7 +308,7 @@ function MfHomePage() {
               title={<h1 className={MF_TITLE_CLASS}>Dashboard</h1>}
               actions={
                 <Link href="/settings" aria-label="Settings" onClick={() => triggerHaptic(8)} className={`${MF_TITLE_BUTTON_CLASS} bg-surface-sub text-foreground`}>
-                  <Settings className="w-[22px] h-[22px]" aria-hidden="true" />
+                  <Settings className="w-[18px] h-[18px]" aria-hidden="true" />
                 </Link>
               }
             />
