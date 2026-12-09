@@ -127,14 +127,14 @@ html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
 }
 
 .mf-section-title {
-  font-size: 19.5px;
+  font-size: 20.8px;
   line-height: 1.2;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .mf-see-all {
-  font-size: 0.9375rem;
+  font-size: 16px;
   font-weight: 600;
   text-decoration: underline;
   text-underline-offset: 3px;
@@ -147,7 +147,7 @@ html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
 }
 
 .mf-card-title {
-  font-size: 1.0625rem;
+  font-size: 18px;
   line-height: 1.2;
   font-weight: 600;
 }
@@ -158,7 +158,7 @@ html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
 }
 
 .mf-card-value {
-  font-size: 16px;
+  font-size: 17px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }

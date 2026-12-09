@@ -32,25 +32,25 @@ export interface MfMetricCardProps {
 
 /** MacroFactor-style 2-up card: title, subtitle, small visual, divider, value + chevron. */
 export function MfMetricCard({ title, subtitle, value, unit, href, onClick, ariaLabel, children }: MfMetricCardProps) {
-  // Layout measured from MacroFactor (360pt screen): title cap 19.5 from the top, subtitle 21 below it,
-  // chart centred 80.5 down, divider at 108, value cap at 121, card 144.5 tall.
+  // Layout measured from MacroFactor (384pt screen): title cap 20.8 from the top, subtitle cap 43.2,
+  // chart centred 88.3 down, divider at 114.9, value cap at 129.1, card 154.1 tall.
   const body = (
     <>
-      <div className="min-w-0 pt-[19.5px]">
+      <div className="min-w-0 pt-[20.8px]">
         <div className="mf-card-title text-foreground truncate leading-none [text-box:trim-both_cap_alphabetic]">{title}</div>
-        <div className="mf-card-subtitle truncate leading-none [text-box:trim-both_cap_alphabetic] mt-[8.5px]">{subtitle}</div>
+        <div className="mf-card-subtitle truncate leading-none [text-box:trim-both_cap_alphabetic] mt-[9.4px]">{subtitle}</div>
       </div>
-      <div className="h-10 mt-[10px] flex items-center min-w-0">{children}</div>
-      <div className="mt-[7.5px] border-t border-[#333] pt-[12.5px] flex items-center justify-between gap-1 min-w-0">
+      <div className="h-[42.7px] mt-[13.65px] flex items-center min-w-0">{children}</div>
+      <div className="mt-[5.25px] border-t border-[#333] pt-[13.2px] flex items-center justify-between gap-1 min-w-0">
         <span className="mf-card-value text-foreground whitespace-nowrap truncate leading-none [text-box:trim-both_cap_alphabetic]">
           {value}
-          {unit && <span className="text-[13px] font-normal text-muted-foreground ml-1">{unit}</span>}
+          {unit && <span className="text-[14px] font-normal text-muted-foreground ml-1">{unit}</span>}
         </span>
         <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0 -my-1" aria-hidden="true" />
       </div>
     </>
   );
-  const cls = 'mf-card px-3.5 pb-3 h-[144.5px] flex flex-col min-w-0 text-left tactile-press';
+  const cls = 'mf-card px-[15px] pb-3 h-[154.1px] flex flex-col min-w-0 text-left tactile-press';
   if (href) {
     return (
       <Link href={href} aria-label={ariaLabel} onClick={() => triggerHaptic(6)} className={cls}>

@@ -77,9 +77,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
             exit={isTestEnvironment() ? undefined : { opacity: 0, y: 14, scale: 0.96 }}
             transition={{ duration: 0.34, ease: EASE_EXPRESSIVE }}
           >
-            <div className="bg-background pt-2 pointer-events-auto">
-            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-2 flex items-center gap-2.5">
-              <div className="flex-1 min-w-0 rounded-full h-11 pl-3.5 pr-1.5 bg-[#2a2a2a] flex items-center gap-1.5">
+            <div className="bg-[var(--mf-hero-band,var(--background))] pt-[9.07px] pointer-events-auto">
+            <div className="max-w-2xl mx-auto pl-[max(1rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] sm:px-6 pb-[8.5px] flex items-center gap-2.5">
+              <div className="flex-1 min-w-0 rounded-full h-[46px] pl-3.5 pr-1.5 bg-[#383838] flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
@@ -93,7 +93,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   className="w-5 h-5 text-foreground shrink-0 transition-transform duration-200 group-hover:scale-110"
                   aria-hidden="true"
                 />
-                <span className="text-[0.9375rem] truncate">
+                <span className="text-[16px] truncate">
                   Search for a food
                 </span>
               </button>
@@ -135,7 +135,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                       onDirectAction("ai-scan");
                     }}
                     aria-label="Open photo scanner"
-                    className="touch-target tactile-press w-11 h-11 shrink-0 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground"
+                    className="touch-target tactile-press w-[46px] h-[46px] shrink-0 rounded-full bg-[#383838] flex items-center justify-center text-foreground"
                   >
                     <Sparkles className="w-5 h-5" aria-hidden="true" />
                   </button>
@@ -153,9 +153,9 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
           aria-label="Bottom Navigation"
           className="max-w-2xl mx-auto"
         >
-          <div className="h-[68px] px-1 flex items-center justify-between">
+          <div className="h-14 flex items-stretch">
           {/* Left Nav items */}
-          <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
+          <div className="flex items-stretch flex-[2] min-w-0">
             {NAV_ITEMS_LEFT.map((item) => {
               const Icon = item.icon;
               const active = isItemActive(item.href, item.alsoActiveOn);
@@ -171,17 +171,17 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                       if (useLoggerStore.getState().activeDate !== today) useLoggerStore.getState().setActiveDate(today);
                     }
                   }}
-                  className={`touch-target tactile-press relative flex flex-col items-center justify-center flex-1 min-w-0 min-h-[44px] py-1.5 rounded-full ${
+                  className={`touch-target tactile-press relative flex flex-col items-center justify-start flex-1 min-w-0 pt-[7px] rounded-full ${
                     active
                       ? "text-foreground font-semibold"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                   aria-current={active ? "page" : undefined}
                 >
-                  <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
+                  <span className="relative flex items-center justify-center w-12 h-6 rounded-full">
                     <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
-                  <span className="text-[12px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] leading-4 tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>
@@ -190,7 +190,7 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
           </div>
 
           {/* Volumetric Neutral Liquid Glass Center '+' Action Pill */}
-          <div className="px-2 sm:px-4 shrink-0">
+          <div className="flex-1 flex items-center justify-center shrink-0">
             <motion.button
               type="button"
               onClick={onOpenQuickActions}
@@ -198,17 +198,17 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
               whileHover={{ scale: 1.05, y: -1.5 }}
               whileTap={{ scale: 0.93 }}
               transition={SPRING_SNAPPY}
-              className="group touch-target w-12 h-12 rounded-full bg-white text-black flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
+              className="group touch-target w-10 h-10 rounded-full bg-white text-black flex items-center justify-center focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2 focus:ring-offset-background"
             >
               <Plus
-                className="w-6 h-6 stroke-[2.25] transition-transform duration-300 group-hover:rotate-90"
+                className="w-5 h-5 stroke-[2.25] transition-transform duration-300 group-hover:rotate-90"
                 aria-hidden="true"
               />
             </motion.button>
           </div>
 
           {/* Right Nav items */}
-          <div className="flex items-center gap-0.5 flex-1 justify-around min-w-0">
+          <div className="flex items-stretch flex-[2] min-w-0">
             {NAV_ITEMS_RIGHT.map((item) => {
               const Icon = item.icon;
               const active = isItemActive(item.href, item.alsoActiveOn);
@@ -217,17 +217,17 @@ export function BottomNav({ onOpenQuickActions, onDirectAction }: BottomNavProps
                   key={item.href}
                   href={item.href}
                   onClick={() => triggerHaptic(8)}
-                  className={`touch-target tactile-press relative flex flex-col items-center justify-center flex-1 min-w-0 min-h-[44px] py-1.5 rounded-full ${
+                  className={`touch-target tactile-press relative flex flex-col items-center justify-start flex-1 min-w-0 pt-[7px] rounded-full ${
                     active
                       ? "text-foreground font-semibold"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                   aria-current={active ? "page" : undefined}
                 >
-                  <span className="relative flex items-center justify-center w-12 h-7 rounded-full mb-0.5">
+                  <span className="relative flex items-center justify-center w-12 h-6 rounded-full">
                     <Icon active={active} className="relative z-10 w-[26px] h-[26px]" />
                   </span>
-                  <span className="text-[12px] tracking-tight whitespace-nowrap">
+                  <span className="text-[12px] leading-4 tracking-tight whitespace-nowrap">
                     {item.label}
                   </span>
                 </Link>
