@@ -27,21 +27,21 @@ const ROWS = [
 ] as const;
 
 /** Bars are scaled so the target sits at 80% of the bar height, leaving room to show going over. */
-const TARGET_LEVEL = 0.8;
+const TARGET_LEVEL = 0.83;
 
 // No thousands separator, as in MacroFactor (1567, not 1,567).
 const fmt = (n: number) => String(Math.round(n));
 
-/** MacroFactor-style day bar: a short grey block with a thin coloured bar rising inside it.
- * The target is a small dash at 80% height, white once the day reaches it. */
+/** MacroFactor-style day bar: a 19.5×32 grey block with a 5.5px coloured bar rising inside it.
+ * The target is a small dash near the top, white once the day reaches it. */
 function DayBar({ value, target, color }: { value: number; target: number; color: string }) {
   const ratio = target > 0 ? value / target : 0;
   const fillPct = Math.min(100, ratio * TARGET_LEVEL * 100);
   const reached = ratio >= 1;
   return (
-    <div className="relative w-[19px] h-8 rounded-[2px] bg-surface-sub">
-      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[5px] transition-[height] duration-500" style={{ height: `${fillPct}%`, backgroundColor: color }} />
-      <div aria-hidden="true" className={`absolute left-1/2 -translate-x-1/2 w-[8px] h-[2px] rounded-full ${reached ? 'bg-white' : 'bg-[#8a8a8a]'}`} style={{ bottom: `calc(${TARGET_LEVEL * 100}% - 1px)` }} />
+    <div className="relative w-[19.5px] h-8 shrink-0 rounded-[1.5px] bg-surface-sub">
+      <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-[5.5px] transition-[height] duration-500" style={{ height: `${fillPct}%`, backgroundColor: color }} />
+      <div aria-hidden="true" className={`absolute left-1/2 -translate-x-1/2 w-[7px] h-[2px] rounded-full ${reached ? 'bg-white' : 'bg-[#8a8a8a]'}`} style={{ bottom: `calc(${TARGET_LEVEL * 100}% - 1px)` }} />
     </div>
   );
 }
@@ -53,8 +53,8 @@ function ModeToggle({ mode, onChange }: { mode: Mode; onChange: (m: Mode) => voi
       ariaLabel="Show consumed or remaining"
       value={mode}
       onChange={(next) => { triggerHaptic(6); onChange(next); }}
-      className="bg-surface-sub p-1"
-      buttonClassName="px-3.5 py-1 text-[0.875rem]"
+      className="bg-surface-sub py-[4px] px-0"
+      buttonClassName="px-[15px] h-[27.5px] !min-h-0 text-[13px]"
       options={[
         { value: 'consumed', label: 'Consumed' },
         { value: 'remaining', label: 'Remaining' },
@@ -69,11 +69,12 @@ function WeeklyPage({ weeklyDays, mode, onSelectDate }: { weeklyDays: DayNutriti
   const overages = useLogUiStore((s) => s.prefs.overages);
   const selected = weeklyDays.find((d) => d.isSelected) ?? weeklyDays[weeklyDays.length - 1];
   return (
-    <div className="flex items-stretch gap-3">
-      <div className="relative flex-1 grid grid-cols-7 min-w-0">
-        {/* Divider lines between the four rows, as in MacroFactor. Bar rows start 10px down (2px border + 8px padding), 32px tall, 18px apart. */}
+    // Measured from MacroFactor on a 360pt screen: columns 36.5 wide starting 6.5 into the page margin,
+    // blocks 32 tall on a 49.67 pitch, divider 8.5 below each block, numbers column from x=273.
+    <div className="flex items-start -ml-[6.5px]">
+      <div className="relative grid grid-cols-7 w-[255.5px] shrink-0">
         {[0, 1, 2].map((k) => (
-          <div key={k} aria-hidden="true" className="absolute left-0 right-0 h-px bg-[#333]" style={{ top: 10 + 32 + 9 + k * 50 }} />
+          <div key={k} aria-hidden="true" className="absolute left-[8.5px] right-[8.5px] h-px bg-[#333]" style={{ top: 9 + 32 + 8.5 + k * 49.67 }} />
         ))}
         {weeklyDays.map((day) => (
           <button
@@ -82,23 +83,23 @@ function WeeklyPage({ weeklyDays, mode, onSelectDate }: { weeklyDays: DayNutriti
             onClick={() => onSelectDate(day.date)}
             aria-label={`Select ${day.date}`}
             aria-pressed={day.isSelected}
-            className={`relative flex flex-col items-center gap-[18px] pt-2 pb-1.5 rounded-[8px] border-2 transition-colors ${day.isSelected ? 'border-foreground' : 'border-transparent'}`}
+            className={`relative flex flex-col items-center gap-[17.67px] pt-[7px] pb-[5px] !min-h-0 rounded-[8px] border-2 transition-colors ${day.isSelected ? 'border-foreground' : 'border-transparent'}`}
           >
             {ROWS.map((row) => (
               <DayBar key={row.key} value={day[row.key]} target={day[row.target]} color={row.color} />
             ))}
-            <span className={`text-[0.875rem] -mt-1 ${day.isSelected ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{day.dayLetter}</span>
+            <span className={`text-[13px] leading-[19px] -mt-[7px] ${day.isSelected ? 'font-bold text-foreground' : 'text-muted-foreground'}`}>{day.dayLetter}</span>
           </button>
         ))}
       </div>
-      <div className="w-[4.5rem] shrink-0 flex flex-col gap-[18px] pt-[10px] tabular-nums">
+      <div className="flex-1 min-w-0 pl-[7.5px] flex flex-col gap-[17.67px] pt-[9px] tabular-nums">
         {selected &&
           ROWS.map((row) => {
             const value = selected[row.key];
             const target = selected[row.target];
             return (
-              <div key={row.key} className="h-8 flex flex-col justify-center leading-tight">
-                <span className="text-[1.0625rem] font-medium text-foreground whitespace-nowrap">
+              <div key={row.key} className="h-8 flex flex-col justify-between">
+                <span className="text-[15px] font-medium text-foreground whitespace-nowrap leading-none [text-box:trim-both_cap_alphabetic]">
                   {fmt(mode === 'consumed' ? value : remainingFor(target, value, overages))}
                   {row.unit === 'cal' ? (
                     <Flame className="inline w-3.5 h-3.5 ml-0.5 -mt-1 align-middle" aria-label="calories" />
@@ -106,7 +107,7 @@ function WeeklyPage({ weeklyDays, mode, onSelectDate }: { weeklyDays: DayNutriti
                     <span className="ml-1">{row.unit}</span>
                   )}
                 </span>
-                <span className="text-[0.8125rem] text-muted-foreground whitespace-nowrap">of {fmt(target)}</span>
+                <span className="text-[11px] text-muted-foreground whitespace-nowrap leading-none [text-box:trim-both_cap_alphabetic]">of {fmt(target)}</span>
               </div>
             );
           })}
@@ -271,7 +272,7 @@ export function WeeklyNutritionHero({ summary, weeklyDays, energyDays, onSelectD
   };
 
   return (
-    <section aria-label="Nutrition overview" className="space-y-3.5">
+    <section aria-label="Nutrition overview" className="space-y-[14px]">
       <div
         ref={scroller}
         onScroll={(e) => {
@@ -283,21 +284,21 @@ export function WeeklyNutritionHero({ summary, weeklyDays, energyDays, onSelectD
       >
         {PAGES.map((title, i) => (
           <div key={title} className="w-full shrink-0 snap-start flex flex-col" aria-hidden={page !== i} inert={page !== i ? true : undefined}>
-            <h2 className="mf-section-title text-foreground mb-3">{title}</h2>
+            <h2 className="mf-section-title text-foreground mb-[15px]">{title}</h2>
             <div className="flex-1">
               {i === 0 && <WeeklyPage weeklyDays={weeklyDays} mode={mode} onSelectDate={onSelectDate} />}
               {i === 1 && <EnergyBalancePage days={energyDays} comparison={comparison} />}
               {i === 2 && <DailyPage summary={summary} mode={mode} />}
             </div>
-            <div className="flex justify-center pt-1.5">
+            <div className="flex justify-center pt-[15.5px]">
               {i === 1 ? (
                 <SegmentedControl
                   role="group"
                   ariaLabel="Compare nutrition with"
                   value={comparison}
                   onChange={(next) => { triggerHaptic(6); setComparison(next); }}
-                  className="bg-surface-sub p-1"
-                  buttonClassName="px-3.5 py-1 text-[0.875rem]"
+                  className="bg-surface-sub py-[4px] px-0"
+                  buttonClassName="px-[15px] h-[27.5px] !min-h-0 text-[13px]"
                   options={[
                     { value: 'expenditure', label: 'Expenditure' },
                     { value: 'targets', label: 'Targets' },
@@ -321,7 +322,7 @@ export function WeeklyNutritionHero({ summary, weeklyDays, energyDays, onSelectD
             aria-selected={page === i}
             aria-label={title}
             onClick={() => goTo(i)}
-            className={`touch-target w-1.5 h-1.5 rounded-full ${page === i ? 'bg-foreground' : 'bg-[#555]'}`}
+            className={`touch-target w-[5px] h-[5px] !min-h-0 rounded-full ${page === i ? 'bg-foreground' : 'bg-[#555]'}`}
           />
         ))}
       </div>
