@@ -18,7 +18,7 @@ export interface MicroMetric {
   key: string;
   name: string;
   unit: string;
-  category: 'mineral' | 'vitamin' | 'extended';
+  category: MicroCategory;
   consumed: number;
   target: number;
   remaining: number;
@@ -29,11 +29,17 @@ export interface MicroMetric {
   overTarget: boolean;
 }
 
+/**
+ * 'extended' = the original six extras (sugar, saturated fat, caffeine...).
+ * The rest group the full panel the way MacroFactor does.
+ */
+export type MicroCategory = 'mineral' | 'vitamin' | 'extended' | 'carbs' | 'lipids' | 'protein' | 'other';
+
 export interface MicronutrientMeta {
   key: string;
   name: string;
   unit: string;
-  category: 'mineral' | 'vitamin' | 'extended';
+  category: MicroCategory;
 }
 
 export interface DailySummary {
@@ -72,6 +78,48 @@ export const EXTENDED_NUTRIENT_METADATA: Record<string, MicronutrientMeta> = {
   alcoholG: { key: 'alcoholG', name: 'Alcohol', unit: 'g', category: 'extended' },
 };
 
+/** Nutrients from a full panel such as a MacroFactor export. Shown only when logged foods carry them. */
+export const FULL_PANEL_NUTRIENT_METADATA: Record<string, MicronutrientMeta> = {
+  vitaminB1Mg: { key: 'vitaminB1Mg', name: 'Vitamin B1 (Thiamine)', unit: 'mg', category: 'vitamin' },
+  vitaminB2Mg: { key: 'vitaminB2Mg', name: 'Vitamin B2 (Riboflavin)', unit: 'mg', category: 'vitamin' },
+  vitaminB3Mg: { key: 'vitaminB3Mg', name: 'Vitamin B3 (Niacin)', unit: 'mg', category: 'vitamin' },
+  vitaminB5Mg: { key: 'vitaminB5Mg', name: 'Vitamin B5 (Pantothenic Acid)', unit: 'mg', category: 'vitamin' },
+  vitaminEMg: { key: 'vitaminEMg', name: 'Vitamin E', unit: 'mg', category: 'vitamin' },
+  vitaminKMcg: { key: 'vitaminKMcg', name: 'Vitamin K', unit: 'mcg', category: 'vitamin' },
+  cholineMg: { key: 'cholineMg', name: 'Choline', unit: 'mg', category: 'vitamin' },
+  copperMg: { key: 'copperMg', name: 'Copper', unit: 'mg', category: 'mineral' },
+  manganeseMg: { key: 'manganeseMg', name: 'Manganese', unit: 'mg', category: 'mineral' },
+  phosphorusMg: { key: 'phosphorusMg', name: 'Phosphorus', unit: 'mg', category: 'mineral' },
+  seleniumMcg: { key: 'seleniumMcg', name: 'Selenium', unit: 'mcg', category: 'mineral' },
+  starchG: { key: 'starchG', name: 'Starch', unit: 'g', category: 'carbs' },
+  monounsaturatedFatG: { key: 'monounsaturatedFatG', name: 'Monounsaturated Fat', unit: 'g', category: 'lipids' },
+  polyunsaturatedFatG: { key: 'polyunsaturatedFatG', name: 'Polyunsaturated Fat', unit: 'g', category: 'lipids' },
+  transFatG: { key: 'transFatG', name: 'Trans Fat', unit: 'g', category: 'lipids' },
+  omega3G: { key: 'omega3G', name: 'Omega-3', unit: 'g', category: 'lipids' },
+  omega3AlaG: { key: 'omega3AlaG', name: 'Omega-3 ALA', unit: 'g', category: 'lipids' },
+  omega3DhaG: { key: 'omega3DhaG', name: 'Omega-3 DHA', unit: 'g', category: 'lipids' },
+  omega3EpaG: { key: 'omega3EpaG', name: 'Omega-3 EPA', unit: 'g', category: 'lipids' },
+  omega6G: { key: 'omega6G', name: 'Omega-6', unit: 'g', category: 'lipids' },
+  cysteineG: { key: 'cysteineG', name: 'Cysteine', unit: 'g', category: 'protein' },
+  histidineG: { key: 'histidineG', name: 'Histidine', unit: 'g', category: 'protein' },
+  isoleucineG: { key: 'isoleucineG', name: 'Isoleucine', unit: 'g', category: 'protein' },
+  leucineG: { key: 'leucineG', name: 'Leucine', unit: 'g', category: 'protein' },
+  lysineG: { key: 'lysineG', name: 'Lysine', unit: 'g', category: 'protein' },
+  methionineG: { key: 'methionineG', name: 'Methionine', unit: 'g', category: 'protein' },
+  phenylalanineG: { key: 'phenylalanineG', name: 'Phenylalanine', unit: 'g', category: 'protein' },
+  threonineG: { key: 'threonineG', name: 'Threonine', unit: 'g', category: 'protein' },
+  tryptophanG: { key: 'tryptophanG', name: 'Tryptophan', unit: 'g', category: 'protein' },
+  tyrosineG: { key: 'tyrosineG', name: 'Tyrosine', unit: 'g', category: 'protein' },
+  valineG: { key: 'valineG', name: 'Valine', unit: 'g', category: 'protein' },
+  waterG: { key: 'waterG', name: 'Water (from food)', unit: 'g', category: 'other' },
+};
+
+/** Daily Values (US FDA) for full-panel nutrients that have one; the rest show intake only. */
+export const DEFAULT_FULL_PANEL_TARGETS: Record<string, number> = {
+  vitaminB1Mg: 1.2, vitaminB2Mg: 1.3, vitaminB3Mg: 16, vitaminB5Mg: 5, vitaminEMg: 15, vitaminKMcg: 120,
+  cholineMg: 550, copperMg: 0.9, manganeseMg: 2.3, phosphorusMg: 1250, seleniumMcg: 55,
+};
+
 export const DEFAULT_EXTENDED_TARGETS: Record<string, number> = {
   saturatedFatG: 20,
   addedSugarG: 50,
@@ -81,12 +129,29 @@ export const DEFAULT_EXTENDED_TARGETS: Record<string, number> = {
   alcoholG: 0,
 };
 
+/** Order nutrients are listed in: vitamins, minerals, then carbs, fats, protein and the rest. */
+export const MICRO_DISPLAY_ORDER: string[] = [
+  'vitaminAMcg', 'vitaminB1Mg', 'vitaminB2Mg', 'vitaminB3Mg', 'vitaminB5Mg', 'vitaminB6Mg', 'vitaminB12Mcg',
+  'folateMcg', 'cholineMg', 'vitaminCMg', 'vitaminDMcg', 'vitaminEMg', 'vitaminKMcg',
+  'calciumMg', 'copperMg', 'ironMg', 'magnesiumMg', 'manganeseMg', 'phosphorusMg', 'potassiumMg',
+  'seleniumMcg', 'sodiumMg', 'zincMg',
+  'starchG', 'sugarG', 'addedSugarG',
+  'saturatedFatG', 'monounsaturatedFatG', 'polyunsaturatedFatG', 'transFatG', 'cholesterolMg',
+  'omega3G', 'omega3AlaG', 'omega3DhaG', 'omega3EpaG', 'omega6G',
+  'cysteineG', 'histidineG', 'isoleucineG', 'leucineG', 'lysineG', 'methionineG',
+  'phenylalanineG', 'threonineG', 'tryptophanG', 'tyrosineG', 'valineG',
+  'caffeineMg', 'alcoholG', 'waterG',
+];
+
 export function getMicronutrientMeta(key: string): MicronutrientMeta {
   if (RDA_MICRONUTRIENT_METADATA[key]) {
     return RDA_MICRONUTRIENT_METADATA[key];
   }
   if (EXTENDED_NUTRIENT_METADATA[key]) {
     return EXTENDED_NUTRIENT_METADATA[key];
+  }
+  if (FULL_PANEL_NUTRIENT_METADATA[key]) {
+    return FULL_PANEL_NUTRIENT_METADATA[key];
   }
 
   // Graceful fallback for non-RDA or custom micronutrient keys
@@ -243,6 +308,7 @@ export function aggregateDailySummary(
       microTargets?.[key] ??
       DEFAULT_RDA_MICROS[key] ??
       DEFAULT_EXTENDED_TARGETS[key] ??
+      DEFAULT_FULL_PANEL_TARGETS[key] ??
       0;
     const metric = computeMetric(consumed, target, false);
 

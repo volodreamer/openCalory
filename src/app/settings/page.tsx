@@ -7,6 +7,7 @@ import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { InterfaceStylePicker } from "@/components/theme/interface-style-picker";
 import { useUiStyle } from "@/lib/ui-style";
 import { BackupPanel } from "@/components/settings/backup-panel";
+import { MacroFactorImportCard } from "@/components/settings/macrofactor-import-card";
 import { GoalsCalculatorForm } from "@/components/settings/goals-calculator-form";
 import { AiHealthStatusCard } from "@/components/settings/ai-health-status-card";
 import { CentralDbStatusCard } from "@/components/settings/central-db-status-card";
@@ -210,7 +211,10 @@ export default function SettingsPage() {
                 activeTab === "data" ? "block" : "hidden lg:block"
               }`}
             >
-              <BackupPanel />
+              <div className="space-y-4">
+                <BackupPanel />
+                <MacroFactorImportCard />
+              </div>
             </div>
           </ScrollReveal>
         </div>
