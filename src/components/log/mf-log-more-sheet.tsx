@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion } from 'motion/react';
 import {
@@ -27,6 +27,8 @@ export function MfSwitch({ checked, onChange, label }: { checked: boolean; onCha
   );
 }
 
+const noopSubscribe = () => () => {};
+
 /** Full-height bottom sheet shell shared by the ⋮ menu and Nutrition Overview. */
 export function MfBottomSheet({ open, title, onClose, children, testId }: { open: boolean; title: string; onClose: () => void; children: React.ReactNode; testId?: string }) {
   useEffect(() => {
@@ -36,8 +38,8 @@ export function MfBottomSheet({ open, title, onClose, children, testId }: { open
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   const isTest = isTestEnvironment();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  // True only in the browser (portals need document.body).
+  const mounted = useSyncExternalStore(noopSubscribe, () => true, () => false);
   if (!mounted) return null;
   // Portal to <body> so the sheet sits above the bottom bar (page wrappers create stacking contexts).
   return createPortal(

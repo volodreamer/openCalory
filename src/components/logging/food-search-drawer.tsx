@@ -36,6 +36,7 @@ import { FoodPortionPanel } from './food-search/food-portion-panel';
 import { FoodStagedTray } from './food-search/food-staged-tray';
 import { resolveDefaultFoodSelection } from './food-search/food-search-utils';
 import type { CustomRecipe, FoodItem, FoodLogEntry, FoodServingOption, PinnedFood } from '@/types/nutrition';
+import { logTimestamp } from '@/lib/nutrition/log-time';
 
 const onlineQueryCache = new Map<string, FoodItem[]>();
 const EMPTY_LEGACY_FOODS_MAP = new Map<string, FoodItem>();
@@ -90,7 +91,7 @@ function makeFoodLogEntry(params: {
     amount: params.amount,
     unit: params.unit,
     nutritionSnapshot: { ...scaled.macros, micros: scaled.micros },
-    createdAt: Date.now(),
+    createdAt: logTimestamp(params.date),
   };
 }
 
@@ -610,7 +611,7 @@ function FoodSearchContent({
     if (stagedEntries.length === 0 || isLogging) return;
     setIsLogging(true);
     try {
-      const now = Date.now();
+      const now = logTimestamp(effectiveDate);
       const entriesToCommit = stagedEntries.map((item, idx) => ({ ...item, createdAt: now + idx }));
       const stagedIds = entriesToCommit.map((item) => item.id);
       await db.foodLogs.bulkAdd(entriesToCommit);

@@ -35,6 +35,7 @@ const nowMs = () => Date.now();
 export function MealSlotsView() {
   const activeDate = useLoggerStore((s) => s.activeDate);
   const openSheet = useLoggerStore((s) => s.openSheet);
+  const openSheetAtHour = useLoggerStore((s) => s.openSheetAtHour);
   const setEditingEntry = useLoggerStore((s) => s.setEditingEntry);
   const showUndoToast = useLoggerStore((s) => s.showUndoToast);
 
@@ -328,7 +329,7 @@ export function MealSlotsView() {
               entries={sortedLogs}
               isSelectMode={isSelectMode}
               prefs={logPrefs}
-              onAdd={() => openSheet('search')}
+              onAdd={(hour) => openSheetAtHour('search', hour)}
               renderEntry={(entry) => (
                 <MfEntryCard
                   key={entry.id}

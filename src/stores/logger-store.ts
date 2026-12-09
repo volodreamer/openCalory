@@ -42,6 +42,8 @@ export interface LoggerState {
   activeDate: string;
   dateDirection: TransitionDirection;
   activeMealSlot: string;
+  /** Hour (0-23) picked with a timeline "+"; new entries are stamped at that hour until the sheet closes. */
+  pendingLogHour: number | null;
   activeSheet: LogSheetType | null;
   searchInitialQuery: string;
   aiDraft: AiDraft | null;
@@ -53,6 +55,7 @@ export interface LoggerState {
   isOnboardingOpen: boolean;
   syncAuthLocked: boolean;
   openSheet: (sheet: LogSheetType, mealSlot?: string) => void;
+  openSheetAtHour: (sheet: LogSheetType, hour: number) => void;
   closeSheet: () => void;
   setSearchInitialQuery: (query: string) => void;
   setActiveDate: (date: string) => void;
@@ -103,6 +106,7 @@ export const useLoggerStore = create<LoggerState>((set) => ({
   activeDate: getTodayIsoDate(),
   dateDirection: null,
   activeMealSlot: 'log',
+  pendingLogHour: null,
   activeSheet: null,
   searchInitialQuery: '',
   aiDraft: null,
@@ -117,12 +121,16 @@ export const useLoggerStore = create<LoggerState>((set) => ({
     set((state) => ({
       activeSheet: sheet,
       activeMealSlot: mealSlot ?? (state.activeMealSlot || 'log'),
+      pendingLogHour: null,
     })),
+  openSheetAtHour: (sheet, hour) =>
+    set({ activeSheet: sheet, activeMealSlot: 'log', pendingLogHour: hour }),
   closeSheet: () =>
     set({
       activeSheet: null,
       searchInitialQuery: '',
       activeMealSlot: 'log',
+      pendingLogHour: null,
       editingWeight: null,
     }),
   setSearchInitialQuery: (query) => set({ searchInitialQuery: query }),

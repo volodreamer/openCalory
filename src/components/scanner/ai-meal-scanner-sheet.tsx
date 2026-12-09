@@ -40,6 +40,7 @@ import type {
   MacroNutrients,
   Micronutrients,
 } from '@/types/nutrition';
+import { logTimestamp } from '@/lib/nutrition/log-time';
 
 const STAGE3_EXTENDED_NUTRIENTS = [
   { key: 'sugarG', name: 'Sugar', unit: 'g' },
@@ -750,7 +751,7 @@ export function AiMealScannerSheet({
     if (!aiDraft?.items.length || isSubmittingLog) return;
     setIsSubmittingLog(true);
     try {
-      const now = Date.now();
+      const now = logTimestamp(effectiveDate);
       const entries: FoodLogEntry[] = aiDraft.items.map((item) => {
         const scaled = scaleNutrition(item.per100g, item.microsPer100g ?? {}, 'per100g', item.grams);
         const validSource: FoodSource =

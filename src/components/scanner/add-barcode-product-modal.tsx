@@ -11,6 +11,7 @@ import { useLoggerStore } from '@/stores/logger-store';
 import { isLocalOnlyMode, useLocalOnlyConfig } from '@/lib/config/local-only';
 import { triggerHaptic } from '@/lib/motion';
 import type { FoodItem, FoodLogEntry, NutritionBasis } from '@/types/nutrition';
+import { logTimestamp } from '@/lib/nutrition/log-time';
 
 export interface AddBarcodeProductModalProps {
   open: boolean;
@@ -180,7 +181,7 @@ export function AddBarcodeProductModal({
           fiber: round2(parsedFib),
           micros: parsedSod !== undefined ? { sodiumMg: round2(parsedSod) } : {},
         },
-        createdAt: Date.now(),
+        createdAt: logTimestamp(effectiveDate),
       };
 
       await db.transaction('rw', db.foodsCache, db.foodLogs, async () => {
