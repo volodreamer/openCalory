@@ -177,3 +177,11 @@ html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
 @media (prefers-reduced-motion: reduce) {
   .mf-day-in-right, .mf-day-in-left { animation: none; }
 }
+
+/* Start-up screen: pure black like the app icon and Android splash, so launch is seamless. */
+html:not([data-ui="classic"]) [data-testid="boot-splash-overlay"] {
+  background-color: #000;
+}
+html:not([data-ui="classic"]) [data-testid="boot-splash-overlay"] > div[aria-hidden="true"]:first-child {
+  display: none; /* ambient glow */
+}

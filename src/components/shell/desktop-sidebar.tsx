@@ -93,7 +93,7 @@ export function DesktopSidebar({
           </span>
           <div className="min-w-0">
             <div className="text-sm font-bold tracking-tight text-foreground leading-none">
-              openCalory
+              OpenFactor
             </div>
             <div className="text-[11px] text-muted-foreground mt-0.5 truncate">
               Calibration Cockpit
