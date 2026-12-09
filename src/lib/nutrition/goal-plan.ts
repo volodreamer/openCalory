@@ -1,7 +1,7 @@
 import { computeWeeklyScheduleAverage, WEEKDAY_KEYS } from '@/lib/nutrition/goals';
 import { rebaseTargets, type AdaptiveTdeeResult } from '@/lib/nutrition/adaptive-tdee';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import type { DailyMacroTargets, UserGoals, WeekdayKey } from '@/types/nutrition';
+import type { DailyMacroTargets, GoalHistoryEntry, UserGoals, WeekdayKey } from '@/types/nutrition';
 
 export type GoalDirection = 'lose' | 'maintain' | 'gain';
 
@@ -86,7 +86,8 @@ export function projectGoalPath(plan: GoalPlan, today: string): Array<{ date: st
 }
 
 /** Saves the plan as the active goal and resets calorie targets to match it. */
-export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: number): UserGoals {
+/** Calorie and macro targets (and goal fields) for a plan, leaving goal history alone. */
+function retarget(goals: UserGoals, plan: GoalPlan, now: number, goalSetAt: number): UserGoals {
   const cycling = !!goals.weeklyCyclingEnabled && !!goals.weeklySchedule;
   const avg = cycling ? computeWeeklyScheduleAverage(goals.weeklySchedule!) : null;
   const current: DailyMacroTargets = avg ?? {
@@ -136,7 +137,106 @@ export function applyGoalPlanToGoals(goals: UserGoals, plan: GoalPlan, now: numb
     ...(goals.profile ? { profile: { ...goals.profile, goalDeltaKcal: plan.deltaKcal } } : {}),
     goalWeightKg: Math.round(plan.goalKg * 10) / 10,
     goalRatePctPerWeek: plan.ratePct,
-    goalSetAt: now,
+    goalSetAt,
+    // New targets were just set, so the next weekly check-in is a week from now.
+    lastCheckInAt: now,
     updatedAt: now,
   };
+}
+
+const r1 = (kg: number) => Math.round(kg * 10) / 10;
+const sameDay = (a: number, b: number) => new Date(a).toDateString() === new Date(b).toDateString();
+
+export type GoalChangeMode = 'new' | 'edit';
+
+/**
+ * Saves a plan and resets calorie targets to it.
+ * 'new' ends the open goal and starts another (one started earlier today is replaced instead).
+ * 'edit' changes the open goal's weight and rate in place, keeping its start.
+ */
+export function applyGoalPlanToGoals(
+  goals: UserGoals,
+  plan: GoalPlan,
+  now: number,
+  opts: { mode?: GoalChangeMode; legacyStartKg?: number } = {},
+): UserGoals {
+  const mode = opts.mode ?? 'new';
+  const base = goals.goalHistory ?? currentGoalAsHistory(goals, opts.legacyStartKg);
+  const open = base.find((h) => h.endedAt === undefined);
+  let history: GoalHistoryEntry[];
+  let setAt = now;
+  if (mode === 'edit' && open) {
+    setAt = open.startedAt;
+    history = base.map((h) => (h === open ? { ...h, goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction } : h));
+  } else {
+    history = base
+      .filter((h) => h.endedAt !== undefined || !sameDay(h.startedAt, now))
+      .map((h) => (h.endedAt === undefined ? { ...h, endedAt: now, endKg: r1(plan.currentKg) } : h));
+    history.push({ startedAt: now, startKg: r1(plan.currentKg), goalKg: r1(plan.goalKg), ratePct: plan.ratePct, direction: plan.direction });
+  }
+  return { ...retarget(goals, plan, now, setAt), goalHistory: history };
+}
+
+/** The goal that "Reopen Previous" would bring back, if any. */
+export function previousGoal(history: GoalHistoryEntry[]): GoalHistoryEntry | null {
+  const open = history.findIndex((h) => h.endedAt === undefined);
+  const before = (open === -1 ? history : history.slice(0, open)).filter((h) => h.endedAt !== undefined);
+  return before.length ? before[before.length - 1] : null;
+}
+
+/** Deletes the open goal and makes the one before it current again, with targets to match. */
+export function reopenPreviousGoal(goals: UserGoals, currentKg: number, expenditure: number, today: string, now: number): UserGoals | null {
+  const history = goals.goalHistory ?? [];
+  const prev = previousGoal(history);
+  if (!prev) return null;
+  const plan = buildGoalPlan({ currentKg, goalKg: prev.goalKg, ratePct: prev.ratePct, expenditure, today });
+  const next = history
+    .filter((h) => h.endedAt !== undefined)
+    .map((h) => {
+      if (h !== prev) return h;
+      const reopened = { ...h };
+      delete reopened.endedAt;
+      delete reopened.endKg;
+      return reopened;
+    });
+  return { ...retarget(goals, plan, now, prev.startedAt), goalHistory: next };
+}
+
+/**
+ * Goals set before history was kept: treat the saved goal as one open entry.
+ * Its start weight is unknown, so the goal weight stands in until it ends.
+ */
+export function currentGoalAsHistory(goals: Pick<UserGoals, 'goalWeightKg' | 'goalRatePctPerWeek' | 'goalSetAt' | 'goalHistory'>, startKg?: number): GoalHistoryEntry[] {
+  if (goals.goalWeightKg === undefined || goals.goalSetAt === undefined) return [];
+  const s = startKg ?? goals.goalWeightKg;
+  return [{
+    startedAt: goals.goalSetAt,
+    startKg: Math.round(s * 10) / 10,
+    goalKg: goals.goalWeightKg,
+    ratePct: goals.goalRatePctPerWeek ?? 0,
+    direction: directionFor(s, goals.goalWeightKg),
+  }];
+}
+
+/** Days until the next weekly check-in and how far through the week we are (0-1). */
+export function checkInCountdown(goals: Pick<UserGoals, 'lastCheckInAt' | 'lastCheckInDismissedAt' | 'updatedAt'>, now: number): { daysLeft: number; progress: number; due: boolean } {
+  const WEEK = 7 * 86_400_000;
+  const last = Math.max(goals.lastCheckInAt ?? 0, goals.lastCheckInDismissedAt ?? 0) || goals.updatedAt || now;
+  const elapsed = Math.max(0, now - last);
+  if (elapsed >= WEEK) return { daysLeft: 0, progress: 1, due: true };
+  return { daysLeft: Math.ceil((WEEK - elapsed) / 86_400_000), progress: elapsed / WEEK, due: false };
+}
+
+/** Name for a pace, as shown above the goal rate slider. */
+export function rateLabel(direction: 'lose' | 'gain', pct: number): string {
+  if (direction === 'lose') {
+    if (pct < 0.35) return 'Conservative';
+    if (pct <= 0.65) return 'Standard (Recommended)';
+    if (pct <= 1) return 'Aggressive';
+    return 'Very Aggressive';
+  }
+  if (pct < 0.15) return 'Conservative';
+  if (pct <= 0.3) return 'Standard (Recommended)';
+  if (pct <= 0.5) return 'Aggressive';
+  return 'Very Aggressive';
 }

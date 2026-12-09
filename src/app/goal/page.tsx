@@ -1,230 +1,251 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
-import { Activity, Scale, TrendingUp } from 'lucide-react';
+import React, { useState } from 'react';
+import Link from 'next/link';
+import { Activity, CalendarCheck, CheckCircle2, Hourglass, Pencil, Plus, RotateCcw, Scale, Target, TrendingUp } from 'lucide-react';
+import { MfBottomSheet } from '@/components/log/mf-log-more-sheet';
+import { db } from '@/lib/db/opencalory-db';
+import { triggerHaptic } from '@/lib/motion';
 import { AppShell } from '@/components/shell/app-shell';
 import { MfRowLink, MfSectionHeader } from '@/components/dashboard/mf/mf-cards';
-import { ChartLegend, TimeSeriesChart } from '@/components/insights/time-series-chart';
-import { InsightsHeader, StatTile, fmtInt, fmtSigned, useInsightsData } from '@/components/insights/insights-shared';
-import { db } from '@/lib/db/opencalory-db';
-import {
-  GAIN_RATES,
-  LOSS_RATES,
-  MIN_DAILY_CALORIES,
-  applyGoalPlanToGoals,
-  buildGoalPlan,
-  directionFor,
-  projectGoalPath,
-  resolveExpenditure,
-} from '@/lib/nutrition/goal-plan';
-import { kgToLb, lbToKg } from '@/lib/nutrition/unit-conversion';
-import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
-import { useLoggerStore } from '@/stores/logger-store';
-import { triggerHaptic } from '@/lib/motion';
+import { fmtSigned, useInsightsData } from '@/components/insights/insights-shared';
+import { checkInCountdown, currentGoalAsHistory, previousGoal, reopenPreviousGoal, resolveExpenditure } from '@/lib/nutrition/goal-plan';
+import { toLocalIsoDate } from '@/lib/nutrition/adaptive-tdee';
+import { kgToLb } from '@/lib/nutrition/unit-conversion';
+import { WEEKDAY_KEYS } from '@/lib/nutrition/goals';
+import type { DailyMacroTargets, GoalHistoryEntry, UserGoals } from '@/types/nutrition';
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const longDate = (iso: string) => {
-  const [y, m, d] = iso.split('-').map(Number);
-  return `${MONTHS[(m || 1) - 1]} ${d}, ${y}`;
-};
-const SOURCE_LABEL = {
-  observed: 'your measured expenditure',
-  estimated: 'an estimate from your profile (still calibrating)',
-  targets: 'your current calorie target',
-} as const;
+const shortDay = (ms: number) => { const d = new Date(ms); return `${MONTHS[d.getMonth()]} ${d.getDate()}`; };
+const longDay = (ms: number) => { const d = new Date(ms); return `${MONTHS[d.getMonth()]} ${d.getDate()}, ${d.getFullYear()}`; };
+const DIRECTION_TITLE = { lose: 'Weight Loss Goal', gain: 'Weight Gain Goal', maintain: 'Maintenance Goal' } as const;
+const DIRECTION_WORD = { lose: 'Loss', gain: 'Gain', maintain: 'Maintain' } as const;
 
-export default function GoalPage() {
-  const data = useInsightsData();
-  const { loaded } = data;
+const pillBtn = 'inline-flex items-center gap-2 h-11 px-5 rounded-full bg-[#333] text-foreground text-[0.9375rem] font-medium whitespace-nowrap';
+
+export default function StrategyPage() {
   return (
     <AppShell>
-      <div className="pb-10">
-        <InsightsHeader title="Strategy" />
-        {loaded ? <GoalPlanner data={data} /> : null}
-      </div>
+      <StrategyContent />
     </AppShell>
   );
 }
 
-function GoalPlanner({ data }: { data: ReturnType<typeof useInsightsData> }) {
-  const { today, adaptive, goals, unit, hasGoals } = data;
-  const showUndoToast = useLoggerStore((s) => s.showUndoToast);
+function StrategyContent() {
+  const { loaded, goals, adaptive, unit, nowMs, today } = useInsightsData();
+  const [confirmReopen, setConfirmReopen] = useState(false);
   const toUnit = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
-  const fromUnit = (v: number) => (unit === 'lb' ? lbToKg(v) : v);
+  const countdown = checkInCountdown(goals, nowMs);
 
-  const currentKg = adaptive.latestTrendKg ?? goals.profile?.weightKg ?? null;
-  const expenditure = resolveExpenditure(adaptive, goals);
+  // Goals set before history existed: start weight = trend on the day the goal was set.
+  const trendOn = (ms: number) => {
+    const iso = toLocalIsoDate(ms);
+    const s = adaptive.weightSeries;
+    let best: number | undefined;
+    for (const p of s) { if (p.date <= iso) best = p.trendKg; else break; }
+    return best ?? s[0]?.trendKg;
+  };
+  const history: GoalHistoryEntry[] = goals.goalHistory ?? currentGoalAsHistory(goals, goals.goalSetAt ? trendOn(goals.goalSetAt) : undefined);
+  const current = history.find((h) => h.endedAt === undefined) ?? null;
+  const previous = current ? previousGoal(history) : null;
 
-  const [goalStr, setGoalStr] = useState(() => {
-    const kg = goals.goalWeightKg ?? currentKg;
-    return kg !== null && kg !== undefined ? toUnit(kg).toFixed(1) : '';
-  });
-  const goalKg = (() => {
-    const v = parseFloat(goalStr.replace(',', '.'));
-    return Number.isFinite(v) && v > 0 ? fromUnit(v) : null;
-  })();
-  const direction = currentKg !== null && goalKg !== null ? directionFor(currentKg, goalKg) : 'maintain';
-  const rates = direction === 'gain' ? GAIN_RATES : LOSS_RATES;
-  const [ratePick, setRatePick] = useState<number | null>(goals.goalRatePctPerWeek ?? null);
-  const ratePct = ratePick !== null && rates.some((r) => r.pct === ratePick) ? ratePick : rates[1].pct;
-
-  const plan = useMemo(
-    () => (currentKg !== null && goalKg !== null ? buildGoalPlan({ currentKg, goalKg, ratePct, expenditure: expenditure.kcal, today }) : null),
-    [currentKg, goalKg, ratePct, expenditure.kcal, today],
-  );
-
-  const history = adaptive.weightSeries.filter((p) => p.date >= offsetIsoDate(today, -60)).map((p) => ({ date: p.date, value: toUnit(p.trendKg) }));
-  const path = plan ? projectGoalPath(plan, today).map((p) => ({ date: p.date, value: toUnit(p.kg) })) : [];
-
-  const savedGoal = goals.goalWeightKg;
-  const savedPlan = savedGoal !== undefined && currentKg !== null
-    ? buildGoalPlan({ currentKg, goalKg: savedGoal, ratePct: goals.goalRatePctPerWeek ?? 0.5, expenditure: expenditure.kcal, today })
-    : null;
-  const unchanged = plan !== null && savedGoal !== undefined && Math.abs(savedGoal - plan.goalKg) < 0.05 && goals.goalRatePctPerWeek === plan.ratePct && goals.dailyCalories === plan.dailyCalories;
-
-  const save = async () => {
-    if (!plan || !hasGoals) return;
-    triggerHaptic(12);
+  const reopen = async () => {
     const before = await db.userGoals.get('active');
-    if (!before) return;
-    await db.userGoals.put(applyGoalPlanToGoals(before, plan, Date.now()));
-    showUndoToast({
-      message: `Goal set: ${toUnit(plan.goalKg).toFixed(1)} ${unit}, ${fmtInt(plan.dailyCalories)} kcal a day`,
-      onUndo: async () => { await db.userGoals.put(before); },
-    });
+    const currentKg = adaptive.latestTrendKg ?? before?.profile?.weightKg;
+    if (!before || currentKg === undefined || currentKg === null) return;
+    const next = reopenPreviousGoal(before, currentKg, resolveExpenditure(adaptive, before).kcal, today, Date.now());
+    if (next) {
+      triggerHaptic(12);
+      await db.userGoals.put(next);
+    }
+    setConfirmReopen(false);
   };
 
-  if (currentKg === null) {
-    return (
-      <div className="px-4 sm:px-6 pt-6 max-w-3xl mx-auto space-y-4">
-        <p className="text-muted-foreground">Log a weigh-in first so the planner knows where you’re starting from.</p>
-        <Links />
-      </div>
-    );
-  }
-
   return (
-    <div className="px-4 sm:px-6 space-y-6 pt-6 max-w-3xl mx-auto">
-      {savedPlan && (
-        <section aria-labelledby="current-goal" className="space-y-3">
-          <MfSectionHeader id="current-goal" title="Current Goal" />
-          <div className="grid grid-cols-2 gap-3">
-            <StatTile label="Goal weight" value={toUnit(savedPlan.goalKg).toFixed(1)} unit={unit} sub={`${fmtSigned(toUnit(savedPlan.goalKg - currentKg))} ${unit} to go`} />
-            <StatTile
-              label="On track for"
-              value={savedPlan.targetDate ? longDate(savedPlan.targetDate).replace(/, \d{4}$/, '') : 'Maintain'}
-              sub={savedPlan.targetDate ? `${savedPlan.targetDate.slice(0, 4)} · ${Math.ceil(savedPlan.weeks ?? 0)} weeks` : 'Holding steady'}
-            />
-            <StatTile label="Daily calories" value={fmtInt(goals.dailyCalories)} unit="kcal" sub={`P ${goals.proteinG} · F ${goals.fatG} · C ${goals.carbsG}`} />
-            <StatTile label="Planned rate" value={fmtSigned(toUnit(savedPlan.kgPerWeek), 2)} unit={`${unit}/wk`} sub={`${savedPlan.ratePct}% of body weight`} />
-          </div>
-        </section>
-      )}
-
-      <section aria-labelledby="planner" className="space-y-3">
-        <MfSectionHeader id="planner" title={savedPlan ? 'Change Goal' : 'Set a Goal'} />
-        <div className="mf-card p-5 space-y-5">
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <div className="text-sm text-muted-foreground">Trend weight now</div>
-              <div className="h-14 flex items-center text-[1.375rem] text-foreground">{toUnit(currentKg).toFixed(1)} <span className="text-base text-muted-foreground ml-1">{unit}</span></div>
-            </div>
-            <label className="block">
-              <span className="block text-sm text-muted-foreground">Goal weight ({unit})</span>
-              <input
-                aria-label={`Goal weight (${unit})`}
-                inputMode="decimal"
-                value={goalStr}
-                onChange={(e) => setGoalStr(e.target.value)}
-                className="mt-0.5 w-full h-14 rounded-2xl bg-[#333] px-4 text-[1.375rem] text-foreground outline-none focus:ring-2 focus:ring-white/60"
-              />
-            </label>
-          </div>
-
-          {direction !== 'maintain' && (
-            <div className="space-y-2">
-              <div id="rate-label" className="text-sm text-muted-foreground">{direction === 'lose' ? 'How fast to lose' : 'How fast to gain'} (per week)</div>
-              <div role="radiogroup" aria-labelledby="rate-label" className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {rates.map((r) => (
-                  <button
-                    key={r.pct}
-                    type="button"
-                    role="radio"
-                    aria-checked={r.pct === ratePct}
-                    onClick={() => { triggerHaptic(6); setRatePick(r.pct); }}
-                    className={`rounded-2xl px-3 py-2.5 text-left ${r.pct === ratePct ? 'bg-white text-black' : 'bg-[#333] text-foreground'}`}
-                  >
-                    <span className="block text-[0.9375rem] font-semibold">{r.label}</span>
-                    <span className={`block text-xs ${r.pct === ratePct ? 'text-black/70' : 'text-muted-foreground'}`}>
-                      {r.pct}% · {toUnit((r.pct / 100) * currentKg).toFixed(2)} {unit}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {plan && (
-            <div className="space-y-4">
-              <div className="rounded-2xl bg-[#141414] p-4 space-y-1" role="status" aria-live="polite">
-                <div className="text-[1.125rem] text-foreground font-medium">
-                  {plan.targetDate
-                    ? `Reach ${toUnit(plan.goalKg).toFixed(1)} ${unit} around ${longDate(plan.targetDate)}`
-                    : 'Maintain your current weight'}
-                </div>
-                <div className="text-sm text-muted-foreground">
-                  {plan.weeks !== null ? `About ${Math.ceil(plan.weeks)} weeks. ` : ''}
-                  Eat about <span className="text-foreground font-semibold">{fmtInt(plan.dailyCalories)} kcal</span> a day:
-                  {' '}{fmtInt(plan.expenditure)} kcal burned {plan.deltaKcal < 0 ? '−' : '+'} {fmtInt(Math.abs(plan.deltaKcal))} kcal, based on {SOURCE_LABEL[expenditure.source]}.
-                </div>
-                {plan.flooredAtMinimum && (
-                  <p className="text-sm text-[var(--macro-fat)] pt-1">
-                    This rate would mean eating under {fmtInt(MIN_DAILY_CALORIES)} kcal a day, so the target stops at {fmtInt(MIN_DAILY_CALORIES)}. The goal will take longer than shown; a slower rate is the safer choice.
-                  </p>
-                )}
-              </div>
-
-              <TimeSeriesChart
-                height={180}
-                layers={[
-                  { kind: 'line', points: history, color: 'var(--mf-weight, #a78bfa)', label: 'Trend so far' },
-                  { kind: 'line', points: path, color: '#e5e5e5', label: 'Plan', dashed: true },
-                ]}
-              />
-              <ChartLegend items={[
-                { label: 'Trend so far', color: 'var(--mf-weight, #a78bfa)', kind: 'line' },
-                { label: 'Plan', color: '#e5e5e5', kind: 'line', dashed: true },
-              ]} />
-
-              <button
-                type="button"
-                onClick={() => void save()}
-                disabled={!hasGoals || unchanged}
-                className="w-full h-14 rounded-full bg-white text-black text-[1.0625rem] font-semibold disabled:opacity-40"
-              >
-                {unchanged ? 'This is your current goal' : 'Set Goal'}
-              </button>
-              <p className="text-xs text-muted-foreground">
-                Setting a goal updates your daily calorie and macro targets now. Weekly check-ins then keep adjusting calories
-                as your expenditure becomes clearer.
-              </p>
-            </div>
-          )}
+    <div className="pb-10">
+      <div className="mf-hero-band px-4 sm:px-6 pt-3 sm:pt-6 pb-6">
+        <h1 className="mf-display text-[1.875rem] leading-none text-foreground">Strategy</h1>
+        <CheckInRing daysLeft={countdown.daysLeft} progress={countdown.progress} due={countdown.due} />
+        <div className="flex items-center justify-center gap-8 mt-2">
+          <Link href={current ? '/goal/edit' : '/goal/edit?new=1'} className="inline-flex items-center gap-2 text-[1.0625rem] text-foreground py-2">
+            <Target className="w-6 h-6 text-[var(--mf-weigh-in,#5cba85)]" aria-hidden="true" /> Goal
+          </Link>
+          <Link href="/trends" className="inline-flex items-center gap-2 text-[1.0625rem] text-foreground py-2">
+            <CalendarCheck className="w-6 h-6" aria-hidden="true" /> Check-In
+          </Link>
         </div>
-      </section>
+      </div>
 
-      <Links />
+      {loaded && (
+        <div className="px-4 sm:px-6 space-y-8 pt-6 max-w-3xl mx-auto">
+          <section aria-labelledby="in-progress" className="space-y-3">
+            <MfSectionHeader id="in-progress" title="In Progress" />
+            <ProgramCard goals={goals} />
+            {current ? (
+              <div className="mf-card overflow-hidden">
+                <div className="p-5 pb-4">
+                  <h2 className="text-[1.25rem] text-foreground">{DIRECTION_TITLE[current.direction]}</h2>
+                  <div className="text-muted-foreground">{shortDay(current.startedAt)} – Now</div>
+                  <div className="grid grid-cols-3 gap-2 mt-5">
+                    <GoalStat value={toUnit(current.goalKg).toFixed(1)} unit={unit} label="Goal Weight" />
+                    <GoalStat value={fmtSigned(toUnit(signedKgPerWeek(current)), 2)} unit={unit} label="Goal Rate" />
+                    <GoalStat value={fmtSigned(signedPct(current), Number.isInteger(current.ratePct * 10) ? 1 : 2)} unit="%" label="Goal Rate" />
+                  </div>
+                </div>
+                <div className="border-t border-[#333] px-5 py-4 flex gap-3 overflow-x-auto [scrollbar-width:none]">
+                  <Link href="/goal/edit?new=1" className={pillBtn}><Plus className="w-5 h-5" aria-hidden="true" /> New Goal</Link>
+                  <Link href="/goal/edit" className={pillBtn}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit Goal</Link>
+                  {previous && (
+                    <button type="button" onClick={() => setConfirmReopen(true)} className={pillBtn}>
+                      <RotateCcw className="w-4 h-4" aria-hidden="true" /> Reopen Previous
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="mf-card p-5 space-y-3">
+                <h2 className="text-[1.25rem] text-foreground">No goal yet</h2>
+                <p className="text-sm text-muted-foreground">Set a goal weight and pace, and your calorie targets will follow it.</p>
+                <Link href="/goal/edit?new=1" className={pillBtn}><Plus className="w-5 h-5" aria-hidden="true" /> New Goal</Link>
+              </div>
+            )}
+          </section>
+
+          {history.length > 0 && (
+            <section aria-labelledby="goal-history" className="space-y-3">
+              <MfSectionHeader id="goal-history" title="Goal History" />
+              {[...history].reverse().map((h) => (
+                <div key={h.startedAt} className="mf-card px-5 py-4 flex items-center gap-3">
+                  <div className="flex-1 min-w-0">
+                    <div className="text-muted-foreground">{longDay(h.startedAt)} – {h.endedAt !== undefined ? longDay(h.endedAt) : 'Now'}</div>
+                    <div className="text-[1.25rem] text-foreground mt-0.5">
+                      {toUnit(h.startKg).toFixed(1)} {unit}
+                      {h.endKg !== undefined && <><span className="text-muted-foreground text-base mx-2">to</span>{toUnit(h.endKg).toFixed(1)} {unit}</>}
+                    </div>
+                  </div>
+                  <span className="text-muted-foreground">{DIRECTION_WORD[h.direction]}</span>
+                  {h.endedAt === undefined
+                    ? <Hourglass className="w-6 h-6 text-foreground" aria-label="In progress" />
+                    : <CheckCircle2 className="w-6 h-6 text-foreground" aria-label="Finished" />}
+                </div>
+              ))}
+            </section>
+          )}
+
+          <MfBottomSheet open={confirmReopen} title="Delete Goal & Reopen Previous" onClose={() => setConfirmReopen(false)} testId="reopen-goal-sheet">
+            <div className="px-5 pt-2 pb-6 space-y-5">
+              <p className="text-[1.0625rem] text-foreground/90 leading-relaxed">
+                This deletes your active goal and makes the goal you had before it current again
+                {previous ? ` (${toUnit(previous.goalKg).toFixed(1)} ${unit})` : ''}, with targets to match. It can’t be undone. Continue?
+              </p>
+              <button type="button" onClick={() => void reopen()} className="w-full h-14 rounded-xl bg-white text-black text-[1.125rem] font-medium">Reopen Previous</button>
+              <button type="button" onClick={() => setConfirmReopen(false)} className="w-full h-12 text-foreground text-[1.125rem]">Go Back</button>
+            </div>
+          </MfBottomSheet>
+
+          <section aria-labelledby="strategy-insights" className="space-y-3">
+            <MfSectionHeader id="strategy-insights" title="Insights" />
+            <MfRowLink icon={Scale} label="Weight Trend" sublabel="Trend, rate and weigh-ins" href="/insights/weight" />
+            <MfRowLink icon={Activity} label="Expenditure" sublabel="Calories burned, worked out from your data" href="/insights/expenditure" />
+            <MfRowLink icon={TrendingUp} label="Trends & Check-ins" sublabel="Weekly check-ins and nutrition history" href="/trends" />
+          </section>
+        </div>
+      )}
     </div>
   );
 }
 
-function Links() {
+const signedKgPerWeek = (h: GoalHistoryEntry) => (h.direction === 'lose' ? -1 : h.direction === 'gain' ? 1 : 0) * (h.ratePct / 100) * h.startKg;
+const signedPct = (h: GoalHistoryEntry) => (h.direction === 'lose' ? -1 : h.direction === 'gain' ? 1 : 0) * h.ratePct;
+
+function GoalStat({ value, unit, label }: { value: string; unit: string; label: string }) {
   return (
-    <section aria-labelledby="goal-more" className="space-y-3">
-      <MfSectionHeader id="goal-more" title="Progress" />
-      <MfRowLink icon={Scale} label="Weight Trend" sublabel="Trend, rate and weigh-ins" href="/insights/weight" />
-      <MfRowLink icon={Activity} label="Expenditure" sublabel="Calories burned, worked out from your data" href="/insights/expenditure" />
-      <MfRowLink icon={TrendingUp} label="Trends & Check-ins" sublabel="Weekly check-ins and nutrition history" href="/trends" />
-    </section>
+    <div className="min-w-0">
+      <div className="text-foreground text-[1.875rem] leading-tight whitespace-nowrap">
+        {value}<span className="text-[1rem] text-muted-foreground ml-1">{unit}</span>
+      </div>
+      <div className="text-muted-foreground text-[0.9375rem]">{label}</div>
+    </div>
+  );
+}
+
+/** Countdown ring to the next weekly check-in: two thin concentric arcs on faint tracks. */
+function CheckInRing({ daysLeft, progress, due }: { daysLeft: number; progress: number; due: boolean }) {
+  const size = 196, stroke = 4;
+  const outer = size / 2 - stroke, inner = outer - 11;
+  const arc = (r: number) => {
+    const c = 2 * Math.PI * r;
+    return { c, dash: `${c * progress} ${c}` };
+  };
+  const o = arc(outer), i = arc(inner);
+  const TRACK = '#2c2c2c';
+  return (
+    <div className="relative mx-auto mt-8 mb-4" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
+      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90" aria-hidden="true">
+        <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke={TRACK} strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke={TRACK} strokeWidth={stroke} />
+        {progress > 0.015 && (
+          <>
+            <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke="var(--mf-weigh-in,#5cba85)" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={o.dash} />
+            <circle cx={size / 2} cy={size / 2} r={inner} fill="none" stroke="#f5f5f5" strokeWidth={stroke} strokeLinecap="round" strokeDasharray={i.dash} />
+          </>
+        )}
+      </svg>
+      {/* Day count sits on the exact centre; the caption hangs just below it. */}
+      <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 text-center mf-display text-[1.875rem] leading-none text-foreground">
+        {due ? 'Ready' : `${daysLeft} ${daysLeft === 1 ? 'Day' : 'Days'}`}
+      </div>
+      <div className="absolute left-0 right-0 top-1/2 mt-[1.05rem] text-center text-muted-foreground text-[1rem]">
+        {due ? 'for check-in' : 'until check-in'}
+      </div>
+    </div>
+  );
+}
+
+const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+
+/** The week's targets as stacked protein / fat / carb blocks, sized by calories. */
+function ProgramCard({ goals }: { goals: UserGoals }) {
+  const daily: DailyMacroTargets = { calories: goals.dailyCalories, proteinG: goals.proteinG, carbsG: goals.carbsG, fatG: goals.fatG, fiberG: goals.fiberG };
+  const cycling = !!goals.weeklyCyclingEnabled && !!goals.weeklySchedule;
+  const days = WEEKDAY_KEYS.map((k) => (cycling ? goals.weeklySchedule?.[k] ?? daily : daily));
+  const maxKcal = Math.max(...days.map((d) => d.proteinG * 4 + d.fatG * 9 + d.carbsG * 4), 1);
+  const since = goals.lastCheckInAt ?? goals.goalSetAt ?? (goals.updatedAt || undefined);
+  const STACK = 220;
+
+  return (
+    <div className="mf-card overflow-hidden">
+      <div className="p-5 pb-3">
+        <h2 className="text-[1.25rem] text-foreground">{goals.targetMode === 'custom' ? 'Manual Program' : 'Coached Program'}</h2>
+        {since && <div className="text-muted-foreground">{shortDay(since)} – Now</div>}
+        <div className="grid grid-cols-7 gap-1.5 mt-4" role="list" aria-label="Daily targets this week">
+          {days.map((d, i) => {
+            const kcal = d.proteinG * 4 + d.fatG * 9 + d.carbsG * 4;
+            const h = (STACK * kcal) / maxKcal;
+            const parts = [
+              { g: d.proteinG, k: d.proteinG * 4, letter: 'P', bg: 'var(--macro-protein,#ff8059)' },
+              { g: d.fatG, k: d.fatG * 9, letter: 'F', bg: 'var(--macro-fat,#ffcf67)' },
+              { g: d.carbsG, k: d.carbsG * 4, letter: 'C', bg: 'var(--macro-carbs,#57bc82)' },
+            ];
+            return (
+              <div key={WEEKDAY_KEYS[i]} role="listitem" aria-label={`${WEEKDAY_KEYS[i]}: ${d.calories} kcal, ${d.proteinG} g protein, ${d.fatG} g fat, ${d.carbsG} g carbs`} className="flex flex-col items-center gap-1 min-w-0">
+                <span className="w-full text-center rounded-full bg-[var(--macro-calories,#649eff)] text-black text-[0.75rem] font-medium py-1 tabular-nums">{d.calories}</span>
+                <div className="w-full flex flex-col justify-end gap-1" style={{ height: STACK }}>
+                  {parts.map((p) => (
+                    <div key={p.letter} className="w-full rounded-md flex items-center justify-center text-black text-[0.75rem] overflow-hidden" style={{ height: Math.max(22, (h * p.k) / (kcal || 1)), backgroundColor: p.bg }}>
+                      {p.g} {p.letter}
+                    </div>
+                  ))}
+                </div>
+                <span className="text-muted-foreground text-[1rem] mt-1">{DAY_LETTERS[i]}</span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+      <div className="border-t border-[#333] px-5 py-4 flex gap-3">
+        <Link href="/settings" className={pillBtn}><Pencil className="w-4 h-4" aria-hidden="true" /> Edit Program</Link>
+      </div>
+    </div>
   );
 }

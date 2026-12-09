@@ -71,6 +71,10 @@ export const UserGoalsSchema = z.object({
   onboardingDismissedAt: z.number().optional(), lastCheckInAt: z.number().optional(),
   lastCheckInDismissedAt: z.number().optional(), profile: UserProfileSchema.optional(),
   goalWeightKg: z.number().optional(), goalRatePctPerWeek: z.number().optional(), goalSetAt: z.number().optional(),
+  goalHistory: z.array(z.object({
+    startedAt: z.number(), endedAt: z.number().optional(), startKg: z.number(), endKg: z.number().optional(),
+    goalKg: z.number(), ratePct: z.number(), direction: z.enum(['lose', 'maintain', 'gain']),
+  })).optional(),
   updatedAt: z.number(),
 });
 export const WeightLogEntrySchema = z.object({

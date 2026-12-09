@@ -1,6 +1,6 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-// v10: Strategy (goal planner) and insight pages. v9: Body Metrics page. v8: OpenFactor icons (O over F) + new pages (bumping the name drops old caches).
-const CACHE_NAME = 'opencalory-v10';
+// v11: Strategy overview + Edit Goal. v10: Strategy (goal planner) and insight pages. v9: Body Metrics page. v8: OpenFactor icons (O over F) + new pages (bumping the name drops old caches).
+const CACHE_NAME = 'opencalory-v11';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -12,6 +12,7 @@ const PRECACHE_ASSETS = [
   '/log/settings',
   '/body',
   '/goal',
+  '/goal/edit',
   '/insights/expenditure',
   '/insights/weight',
   '/manifest.webmanifest',
