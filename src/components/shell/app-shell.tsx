@@ -20,6 +20,7 @@ import { FoodSearchDrawer } from "@/components/logging/food-search-drawer";
 import { OnboardingWizardGate } from "@/components/onboarding/onboarding-wizard-gate";
 import { useLoggerStore } from "@/stores/logger-store";
 import { db } from "@/lib/db/opencalory-db";
+import { runBodyFatMigrationOnce } from "@/lib/body-metrics";
 import { isCloudSyncEnabled, syncWithCentralDb } from "@/lib/db/cloud-sync";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { initClientCatalogIfCached } from "@/lib/foods/client-catalog";
@@ -178,6 +179,8 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
 
     void (async () => {
       if (canSync()) await syncWithCentralDb(db).catch((err) => console.error("Central DB sync warning:", err));
+      // After the first sync, so the server's copy is in place before old notes are converted.
+      void runBodyFatMigrationOnce();
       if (!cancelled) setInitialSyncDone(true);
     })();
 

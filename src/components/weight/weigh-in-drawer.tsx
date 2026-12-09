@@ -9,6 +9,7 @@ import { EASE_EXPRESSIVE, SPRING_SHEET, isTestEnvironment, triggerHaptic } from 
 import { useFocusTrap } from '@/hooks/use-focus-trap';
 import { KG_TO_LB, kgToLb, lbToKg, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
 import type { WeightLogEntry } from '@/types/nutrition';
+import { bodyMetricId, saveBodyMetric } from '@/lib/body-metrics';
 
 export { KG_TO_LB };
 
@@ -57,9 +58,14 @@ function WeighInContent({ initialEntry, defaultDate, onClose, onSaved }: Omit<We
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([db.userGoals.get('active'), db.weightLogs.toArray()])
-      .then(([goals, allWeights]) => {
+    Promise.all([
+      db.userGoals.get('active'),
+      db.weightLogs.toArray(),
+      initialEntry ? db.bodyMetrics.get(bodyMetricId('bodyFat', initialEntry.date)) : Promise.resolve(undefined),
+    ])
+      .then(([goals, allWeights, existingBodyFat]) => {
         if (cancelled) return;
+        if (existingBodyFat) setBodyFatStr((prev) => (prev === '' ? String(existingBodyFat.value) : prev));
         const preferredUnit: 'kg' | 'lb' = resolveUnitSystem(goals) === 'imperial' ? 'lb' : 'kg';
         if (preferredUnit !== 'kg' && !hasUserEditedWeight) {
           setUnit(preferredUnit);
@@ -135,11 +141,7 @@ function WeighInContent({ initialEntry, defaultDate, onClose, onSaved }: Omit<We
     setIsSaving(true);
     setErrorMessage(null);
     try {
-      let combinedNote = note.trim();
-      if (trimmedBf !== '' && Number.isFinite(parsedBf) && parsedBf > 0 && parsedBf < 100) {
-        const bfTag = `BF: ${Number(parsedBf.toFixed(1))}%`;
-        combinedNote = combinedNote ? `${combinedNote} (${bfTag})` : bfTag;
-      }
+      const combinedNote = note.trim();
 
       const nowMs = Date.now();
       const targetDate = date.trim() || getTodayIsoDate(new Date(nowMs));
@@ -156,6 +158,9 @@ function WeighInContent({ initialEntry, defaultDate, onClose, onSaved }: Omit<We
       };
 
       await db.weightLogs.put(entry);
+      if (trimmedBf !== '' && Number.isFinite(parsedBf) && parsedBf > 0 && parsedBf < 100) {
+        await saveBodyMetric('bodyFat', targetDate, Number(parsedBf.toFixed(1)), nowMs);
+      }
       const displayLabel = `${formatWeightForUnit(weightKg, unit)} ${unit}`;
       showUndoToast({
         message: previousSnapshot ? `Updated weigh-in (${displayLabel})` : `Logged weigh-in (${displayLabel})`,

@@ -133,6 +133,18 @@ export interface WeightLogEntry {
   updatedAt: number;
 }
 
+/** One body measurement on one day: body fat %, or a tape measurement in cm. */
+export interface BodyMetricEntry {
+  id: string;
+  date: string;
+  /** e.g. 'bodyFat', 'waist', 'hips' — see BODY_METRICS in lib/body-metrics. */
+  kind: string;
+  /** Percent for body fat, centimetres for tape measurements. */
+  value: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface PinnedFood {
   id: string;
   kind: 'food' | 'recipe';
@@ -146,7 +158,8 @@ export type SyncTableName =
   | 'customRecipes'
   | 'userGoals'
   | 'weightLogs'
-  | 'pinnedFoods';
+  | 'pinnedFoods'
+  | 'bodyMetrics';
 
 export interface SyncTombstone {
   id: string;

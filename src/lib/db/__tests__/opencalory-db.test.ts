@@ -273,7 +273,7 @@ describe('openCaloryDB & Nutrition Scaling Helpers', () => {
       v1Db.close();
 
       await db.open();
-      expect(db.verno).toBe(2);
+      expect(db.verno).toBe(3);
       const preserved = await db.foodLogs.get('v1-log-1');
       expect(preserved?.name).toBe('Steamed Rice');
 
@@ -287,6 +287,8 @@ describe('openCaloryDB & Nutrition Scaling Helpers', () => {
         updatedAt: 2000,
       });
       expect((await db.weightLogs.get('w-upgrade'))?.weightKg).toBe(75.8);
+      await db.bodyMetrics.put({ id: 'bm-waist-2026-11-20', date: '2026-11-20', kind: 'waist', value: 82, createdAt: 1, updatedAt: 1 });
+      expect(await db.bodyMetrics.count()).toBe(1);
     });
   });
 

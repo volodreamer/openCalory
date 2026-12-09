@@ -1,5 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type {
+  BodyMetricEntry,
   FoodItem,
   FoodLogEntry,
   CustomRecipe,
@@ -17,6 +18,7 @@ export class OpenCaloryDB extends Dexie {
   userGoals!: Table<UserGoals, string>;
   weightLogs!: Table<WeightLogEntry, string>;
   pinnedFoods!: Table<PinnedFood, string>;
+  bodyMetrics!: Table<BodyMetricEntry, string>;
   tombstones!: Table<SyncTombstone, string>;
 
   constructor() {
@@ -31,6 +33,9 @@ export class OpenCaloryDB extends Dexie {
       weightLogs: 'id, date, createdAt, updatedAt',
       pinnedFoods: 'id, kind, pinnedAt',
       tombstones: 'id, tableName, deletedAt',
+    });
+    this.version(3).stores({
+      bodyMetrics: 'id, date, kind, updatedAt',
     });
     this.use(createCentralSyncMiddleware(() => this));
   }

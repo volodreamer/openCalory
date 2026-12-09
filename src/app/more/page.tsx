@@ -1,7 +1,7 @@
 'use client';
 
 import React from 'react';
-import { ChefHat, Database, Settings, TrendingUp } from 'lucide-react';
+import { ChefHat, Database, Ruler, Settings, TrendingUp } from 'lucide-react';
 import { AppShell } from '@/components/shell/app-shell';
 import { PageStagger, StaggerItem } from '@/components/motion/motion-primitives';
 import { MfRowLink, MfSectionHeader } from '@/components/dashboard/mf/mf-cards';
@@ -28,6 +28,7 @@ export default function MorePage() {
         <StaggerItem>
           <section aria-labelledby="more-insights-heading" className="space-y-3">
             <MfSectionHeader id="more-insights-heading" title="Insights" />
+            <MfRowLink icon={Ruler} label="Body Metrics" sublabel="Body fat, waist and other measurements" href="/body" />
             <MfRowLink icon={TrendingUp} label="Trends & Check-ins" sublabel="Weight, expenditure and weekly targets" href="/trends" />
           </section>
         </StaggerItem>

@@ -78,6 +78,8 @@ html:not([data-ui="classic"]):not(.light) {
   --mf-weight: #a78bfa;
   --mf-expenditure: #ff8059;
   --mf-weigh-in: #5cba85;
+  --mf-body-fat: #f472b6;
+  --mf-measurement: #4fc3d9;
 
   --scrollbar-track: #141414;
   --scrollbar-thumb: #3a3a3a;

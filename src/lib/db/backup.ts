@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { db } from './opencalory-db';
 import { isCloudSyncEnabled, syncWithCentralDb } from './cloud-sync';
-import type { CustomRecipe, FoodItem, FoodLogEntry, PinnedFood, UserGoals, WeightLogEntry } from '@/types/nutrition';
+import type { BodyMetricEntry, CustomRecipe, FoodItem, FoodLogEntry, PinnedFood, UserGoals, WeightLogEntry } from '@/types/nutrition';
 
 export const MacroNutrientsSchema = z.object({
   calories: z.number(), protein: z.number(), carbs: z.number(), fat: z.number(), fiber: z.number(),
@@ -75,10 +75,13 @@ export const WeightLogEntrySchema = z.object({
   id: z.string(), date: z.string(), weightKg: z.number(), note: z.string().optional(),
   source: z.enum(['manual', 'apple_health']), recordedAt: z.string(), createdAt: z.number(), updatedAt: z.number(),
 });
+export const BodyMetricEntrySchema = z.object({
+  id: z.string(), date: z.string(), kind: z.string(), value: z.number(), createdAt: z.number(), updatedAt: z.number(),
+});
 export const PinnedFoodSchema = z.object({
   id: z.string(), kind: z.enum(['food', 'recipe']), refId: z.string(), pinnedAt: z.number(),
 });
-export const SyncTableNameSchema = z.enum(['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods']);
+export const SyncTableNameSchema = z.enum(['foodLogs', 'foodsCache', 'customRecipes', 'userGoals', 'weightLogs', 'pinnedFoods', 'bodyMetrics']);
 export const SyncTombstoneSchema = z.object({
   id: z.string(), tableName: SyncTableNameSchema, recordId: z.string(), deletedAt: z.number(),
 });
@@ -93,6 +96,7 @@ const V2_TABLES = {
   ...V1_TABLES,
   weightLogs: z.array(WeightLogEntrySchema).default([]),
   pinnedFoods: z.array(PinnedFoodSchema).default([]),
+  bodyMetrics: z.array(BodyMetricEntrySchema).default([]),
 };
 
 export const CentralTablesSyncSchema = z.object({ ...V2_TABLES, tombstones: z.array(SyncTombstoneSchema).default([]) });
@@ -112,13 +116,13 @@ export interface ImportBackupResult {
 }
 
 export async function exportBackupJson(): Promise<string> {
-  const [foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods] = await Promise.all([
+  const [foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, bodyMetrics] = await Promise.all([
     db.foodLogs.toArray(), db.foodsCache.toArray(), db.customRecipes.toArray(),
-    db.userGoals.toArray(), db.weightLogs.toArray(), db.pinnedFoods.toArray(),
+    db.userGoals.toArray(), db.weightLogs.toArray(), db.pinnedFoods.toArray(), db.bodyMetrics.toArray(),
   ]);
   return JSON.stringify({
     version: 2, exportedAt: Date.now(),
-    tables: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods },
+    tables: { foodLogs, foodsCache, customRecipes, userGoals, weightLogs, pinnedFoods, bodyMetrics },
   } satisfies OpenCaloryBackupV2, null, 2);
 }
 
@@ -131,9 +135,10 @@ export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge
   const { foodLogs, foodsCache, customRecipes, userGoals } = validated.tables;
   const weightLogs = validated.version === 2 ? validated.tables.weightLogs : [];
   const pinnedFoods = validated.version === 2 ? validated.tables.pinnedFoods : [];
-  const importedCounts = { foodLogs: foodLogs.length, foodsCache: foodsCache.length, customRecipes: customRecipes.length, userGoals: 0, weightLogs: 0, pinnedFoods: pinnedFoods.length };
+  const bodyMetrics = validated.version === 2 ? validated.tables.bodyMetrics : [];
+  const importedCounts = { foodLogs: foodLogs.length, foodsCache: foodsCache.length, customRecipes: customRecipes.length, userGoals: 0, weightLogs: 0, pinnedFoods: pinnedFoods.length, bodyMetrics: 0 };
 
-  const allTables = [db.foodLogs, db.foodsCache, db.customRecipes, db.userGoals, db.weightLogs, db.pinnedFoods, db.tombstones];
+  const allTables = [db.foodLogs, db.foodsCache, db.customRecipes, db.userGoals, db.weightLogs, db.pinnedFoods, db.bodyMetrics, db.tombstones];
   await db.transaction('rw', allTables, async () => {
     if (mode === 'replace') {
       await Promise.all(allTables.map((t) => t.clear()));
@@ -143,8 +148,10 @@ export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge
       if (userGoals.length) await db.userGoals.bulkPut(userGoals as UserGoals[]);
       if (weightLogs.length) await db.weightLogs.bulkPut(weightLogs as WeightLogEntry[]);
       if (pinnedFoods.length) await db.pinnedFoods.bulkPut(pinnedFoods as PinnedFood[]);
+      if (bodyMetrics.length) await db.bodyMetrics.bulkPut(bodyMetrics as BodyMetricEntry[]);
       importedCounts.userGoals = userGoals.length;
       importedCounts.weightLogs = weightLogs.length;
+      importedCounts.bodyMetrics = bodyMetrics.length;
     } else {
       if (foodLogs.length) await db.foodLogs.bulkPut(foodLogs as FoodLogEntry[]);
       if (foodsCache.length) await db.foodsCache.bulkPut(foodsCache as FoodItem[]);
@@ -157,6 +164,10 @@ export async function importBackupJson(rawJson: string, mode: 'replace' | 'merge
       for (const w of weightLogs) {
         const existing = await db.weightLogs.get(w.id);
         if (!existing || w.updatedAt > existing.updatedAt) { await db.weightLogs.put(w as WeightLogEntry); importedCounts.weightLogs++; }
+      }
+      for (const m of bodyMetrics) {
+        const existing = await db.bodyMetrics.get(m.id);
+        if (!existing || m.updatedAt > existing.updatedAt) { await db.bodyMetrics.put(m as BodyMetricEntry); importedCounts.bodyMetrics++; }
       }
     }
   });

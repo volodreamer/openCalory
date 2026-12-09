@@ -12,6 +12,7 @@ import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
 import { computeAdaptiveTdee } from '@/lib/nutrition/adaptive-tdee';
 import { kgToLb, resolveUnitSystem } from '@/lib/nutrition/unit-conversion';
 import { offsetIsoDate } from '@/lib/recipes/recipe-builder';
+import { BODY_METRICS, displayUnitFor, formatMetricValue, metricColor, toDisplayValue } from '@/lib/body-metrics';
 import type { DayNutritionPoint } from '@/components/dashboard/macro-bento-grid';
 import type { LoggedDayDot } from '@/components/dashboard/habits-analytics-grid';
 import { WeeklyNutritionHero, type EnergyDay } from '@/components/dashboard/mf/weekly-nutrition-hero';
@@ -113,6 +114,7 @@ function MfHomePage() {
     return rows;
   }, [windowStartDate, activeDate]);
   const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
+  const bodyMetrics = useLiveQuery(() => db.bodyMetrics.orderBy('date').toArray(), []);
   const weightLogs = useLiveQuery(() => db.weightLogs.toArray(), []);
 
   const [targetsPromptDismissed, setTargetsPromptDismissed] = useState(() => {
@@ -275,6 +277,12 @@ function MfHomePage() {
     .sort((a, b) => a.date.localeCompare(b.date) || (a.createdAt ?? 0) - (b.createdAt ?? 0))
     .slice(-7);
   const tdeeByDate = new Map(adaptive.tdeeSeries.map((p) => [p.date, p.observedTdee]));
+  const lengthUnit = weightUnit === 'lb' ? 'in' : 'cm';
+  // Body fat and tape measurements up to the selected day, two at most on the dashboard.
+  const bodyCards = BODY_METRICS
+    .map((def) => ({ def, list: (bodyMetrics ?? []).filter((m) => m.kind === def.kind && m.date <= activeDate) }))
+    .filter((c) => c.list.length > 0)
+    .slice(0, 2);
   const energyDays: EnergyDay[] = thirtyDayDots.map((d) => ({
     date: d.date,
     calories: d.calories ?? 0,
@@ -443,7 +451,7 @@ function MfHomePage() {
           </section>
 
           <section aria-labelledby="body-heading" className="space-y-3">
-            <MfSectionHeader id="body-heading" title="Body Metrics" href="/trends" />
+            <MfSectionHeader id="body-heading" title="Body Metrics" href="/body" />
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
               <MfMetricCard
                 title="Scale Weight"
@@ -454,6 +462,18 @@ function MfHomePage() {
               >
                 <MfSparkline values={scaleEntries.map((w) => toUnit(w.weightKg))} color="var(--mf-weigh-in)" emptyLabel="No weigh-ins yet" />
               </MfMetricCard>
+              {bodyCards.map(({ def, list }) => (
+                <MfMetricCard
+                  key={def.kind}
+                  title={def.label}
+                  subtitle="Last 7 Entries"
+                  value={formatMetricValue(def, list[list.length - 1].value, lengthUnit)}
+                  unit={displayUnitFor(def, lengthUnit)}
+                  href={`/body?metric=${def.kind}`}
+                >
+                  <MfSparkline values={list.slice(-7).map((m) => toDisplayValue(def, m.value, lengthUnit))} color={metricColor(def)} />
+                </MfMetricCard>
+              ))}
               <MfMetricCard title="Log Weight" subtitle="Add a weigh-in" value="Add" onClick={() => openSheet('weight')} ariaLabel="Log weigh-in">
                 <span className="w-10 h-10 rounded-full bg-surface-sub flex items-center justify-center text-foreground">
                   <Plus className="w-5 h-5" aria-hidden="true" />
