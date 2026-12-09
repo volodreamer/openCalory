@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { AlertCircle, Calendar, Check, Pencil, RefreshCw, SlidersHorizontal, StickyNote, X } from 'lucide-react';
+import { AlertCircle, Calendar, Check, Clock, Pencil, RefreshCw, SlidersHorizontal, StickyNote, X } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { loadStaples } from '@/lib/foods/staples-search';
 import { computeMacroCalories, formatPortionUnit, getServingOptionsForFood, scaleFoodByOption } from '@/lib/nutrition/scaling';
@@ -172,6 +172,10 @@ function EditLogEntryContent({ entry, onClose }: { entry: FoodLogEntry; onClose:
   const [unit, setUnit] = useState(() => entry.unit || 'g');
   const [logDate, setLogDate] = useState(() => entry.date);
   const [mealSlot, setMealSlot] = useState(() => entry.mealSlot ?? 'log');
+  const [logTime, setLogTime] = useState(() => {
+    const t = Number.isFinite(entry.createdAt) && entry.createdAt > 0 ? new Date(entry.createdAt) : new Date();
+    return `${String(t.getHours()).padStart(2, '0')}:${String(t.getMinutes()).padStart(2, '0')}`;
+  });
   const [note, setNote] = useState(() => entry.note ?? '');
 
   const [directMacroEdit, setDirectMacroEdit] = useState(() => entry.source === 'quick_add');
@@ -385,6 +389,16 @@ function EditLogEntryContent({ entry, onClose }: { entry: FoodLogEntry; onClose:
           : formatPortionUnit(parsedAmount, trimmedUnit)
         : entry.unit || 'g';
       const trimmedNote = note.trim();
+      const finalDate = logDate.trim() || entry.date;
+      // Time of day is editable; keep the original timestamp when neither date nor time changed.
+      const [hh, mm] = logTime.split(':').map(Number);
+      const original = Number.isFinite(entry.createdAt) && entry.createdAt > 0 ? new Date(entry.createdAt) : null;
+      const timeChanged = !original || original.getHours() !== hh || original.getMinutes() !== mm || finalDate !== entry.date;
+      const [fy, fm, fd] = finalDate.split('-').map(Number);
+      const createdAt =
+        timeChanged && Number.isInteger(hh) && Number.isInteger(mm) && fy && fm && fd
+          ? new Date(fy, fm - 1, fd, hh, mm, 0, 0).getTime()
+          : entry.createdAt;
       const updated: FoodLogEntry = {
         id: entry.id,
         date: logDate.trim() || entry.date,
@@ -396,7 +410,7 @@ function EditLogEntryContent({ entry, onClose }: { entry: FoodLogEntry; onClose:
         unit: resolvedUnit,
         nutritionSnapshot: { ...previewNutrition.macros, micros: { ...previewNutrition.micros } },
         ...(trimmedNote ? { note: trimmedNote } : {}),
-        createdAt: entry.createdAt,
+        createdAt,
       };
       await db.foodLogs.put(updated);
       triggerHaptic(10);
@@ -675,6 +689,20 @@ function EditLogEntryContent({ entry, onClose }: { entry: FoodLogEntry; onClose:
                 type="date"
                 value={logDate}
                 onChange={(e) => setLogDate(e.target.value)}
+                className="px-2.5 py-1.5 text-base sm:text-xs font-medium tabular-nums rounded-lg bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
+              />
+            </div>
+            <div className="bg-surface-sub border border-border rounded-xl p-3 flex items-center justify-between gap-3">
+              <label htmlFor="edit-entry-time" className="flex items-center gap-2 text-xs font-semibold text-foreground shrink-0">
+                <Clock className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
+                <span>Time</span>
+              </label>
+              <input
+                id="edit-entry-time"
+                aria-label="Log time"
+                type="time"
+                value={logTime}
+                onChange={(e) => setLogTime(e.target.value)}
                 className="px-2.5 py-1.5 text-base sm:text-xs font-medium tabular-nums rounded-lg bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
               />
             </div>

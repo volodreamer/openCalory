@@ -121,7 +121,8 @@ export function MfEntryCard({ entry, isExpanded, isSelectMode, isSelected, hideD
 
 export interface MfHourlyTimelineProps {
   entries: FoodLogEntry[];
-  onAdd: () => void;
+  /** Called with the hour (0-23) whose "+" was tapped. */
+  onAdd: (hour: number) => void;
   renderEntry: (entry: FoodLogEntry) => React.ReactNode;
   isSelectMode?: boolean;
   prefs?: LogDisplayPrefs;
@@ -175,7 +176,7 @@ export function MfHourlyTimeline({ entries, onAdd, renderEntry, isSelectMode = f
               {!isSelectMode && prefs.showAddButtons && (
                 <button
                   type="button"
-                  onClick={() => { triggerHaptic(8); onAdd(); }}
+                  onClick={() => { triggerHaptic(8); onAdd(h); }}
                   aria-label={`Log food at ${hourLabel(h)}`}
                   className="touch-target w-9 h-9 rounded-full bg-[#2a2a2a] flex items-center justify-center text-foreground shrink-0"
                 >

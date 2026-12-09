@@ -12,6 +12,7 @@ import { EASE_EXPRESSIVE, SPRING_SHEET, isTestEnvironment, triggerHaptic } from 
 import { ShakeOnError } from '@/components/motion/motion-primitives';
 import { useFocusTrap } from '@/hooks/use-focus-trap';
 import type { FoodLogEntry } from '@/types/nutrition';
+import { logTimestamp } from '@/lib/nutrition/log-time';
 
 const QUICK_ADD_DRAFT_KEY = 'macro_quick_add_draft_v1';
 
@@ -154,7 +155,7 @@ function QuickAddContent({ date, mealSlot, onClose }: Omit<QuickAddDrawerProps, 
           fiber: parseSafe(fiber),
           micros: {},
         },
-        createdAt: Date.now(),
+        createdAt: logTimestamp(effectiveDate),
       };
       await db.foodLogs.add(entry);
       try { window.localStorage.removeItem(QUICK_ADD_DRAFT_KEY); } catch {}
