@@ -1,7 +1,7 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
-// v13: never cache Next.js RSC payloads (a stale one forced a full reload on tab switches).
+// v14: new OF app icon. v13: never cache Next.js RSC payloads (a stale one forced a full reload on tab switches).
 // v11: Strategy overview + Edit Goal. v10: Strategy (goal planner) and insight pages. v9: Body Metrics page. v8: OpenFactor icons (O over F) + new pages (bumping the name drops old caches).
-const CACHE_NAME = 'opencalory-v13';
+const CACHE_NAME = 'opencalory-v14';
 
 const PRECACHE_ASSETS = [
   '/',
