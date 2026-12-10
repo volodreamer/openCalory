@@ -254,7 +254,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
         <FoodSearchDrawer open={activeSheet === "search"} date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />
 
         {activeSheet === "barcode" && <BarcodeScannerDrawer open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
-        {activeSheet === "ai-scan" && !isLocalOnly && <AiMealScannerSheet open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
+        {activeSheet === "ai-scan" && !isLocalOnly && <AiMealScannerSheet open date={activeDate} mealSlot={activeMealSlot} plateView={uiStyle === "macrofactor"} onClose={closeSheet} />}
         {activeSheet === "meal-ideas" && !isLocalOnly && <AiMealIdeasDrawer open date={activeDate} onClose={closeSheet} />}
         {activeSheet === "weight" && <WeighInDrawer open initialEntry={editingWeight} defaultDate={activeDate} onClose={closeSheet} />}
         {viewingEntry !== null && <MfEntryDetailSheet entry={viewingEntry} onClose={() => setViewingEntry(null)} />}

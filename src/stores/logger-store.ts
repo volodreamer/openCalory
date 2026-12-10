@@ -30,6 +30,10 @@ export interface AiDraftItem {
   microsPer100g?: Micronutrients;
   verifiedSource: string | null;
   verifiedFoodId?: string;
+  /** The dish as served that this ingredient belongs to (AI plate). */
+  dish?: { id: string; name: string; quantity: number; unit: string };
+  /** Kitchen measure: grams in one unit, e.g. { unit: 'cup', grams: 158 }. */
+  household?: { unit: string; grams: number };
 }
 
 export interface AiDraft {
