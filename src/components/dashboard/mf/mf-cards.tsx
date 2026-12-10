@@ -37,12 +37,12 @@ export function MfMetricCard({ title, subtitle, value, unit, href, onClick, aria
   const body = (
     <>
       <div className="min-w-0 pt-[20.8px]">
-        <div className="mf-card-title text-foreground truncate leading-none [text-box:trim-both_cap_alphabetic]">{title}</div>
-        <div className="mf-card-subtitle truncate leading-none [text-box:trim-both_cap_alphabetic] mt-[9.4px]">{subtitle}</div>
+        <div className="mf-card-title text-foreground truncate-x leading-none [text-box:trim-both_cap_alphabetic]">{title}</div>
+        <div className="pt-[9.4px]"><div className="mf-card-subtitle truncate-x leading-none [text-box:trim-both_cap_alphabetic]">{subtitle}</div></div>
       </div>
       <div className="h-[42.7px] mt-[13.65px] flex items-center min-w-0">{children}</div>
       <div className="mt-[5.25px] border-t border-[#333] pt-[13.2px] flex items-center justify-between gap-1 min-w-0">
-        <span className="mf-card-value text-foreground whitespace-nowrap truncate leading-none [text-box:trim-both_cap_alphabetic]">
+        <span className="mf-card-value text-foreground truncate-x leading-none [text-box:trim-both_cap_alphabetic]">
           {value}
           {unit && <span className="text-[14px] font-normal text-muted-foreground ml-1">{unit}</span>}
         </span>

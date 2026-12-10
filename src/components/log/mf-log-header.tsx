@@ -40,7 +40,8 @@ const CAPSULE_PATH = 'M37 1.75 A35.25 35.25 0 0 1 72.25 37 V76 A35.25 35.25 0 0 
 
 export function DayCapsule({ iso, pct, selected, isToday, onSelect }: { iso: string; pct: number; selected: boolean; isToday: boolean; onSelect: () => void }) {
   const [y, m, d] = iso.split('-').map(Number);
-  const weekday = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+  const wd = new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+  const weekday = wd.charAt(0).toUpperCase() + wd.slice(1);
   const progress = Math.max(0, Math.min(100, pct));
   return (
     <button type="button" onClick={onSelect} aria-label={`Select ${iso}`} aria-pressed={selected} className="block w-full">
@@ -96,7 +97,7 @@ export function MfLogWeekSummary({ activeDate, onSelectDate }: { activeDate: str
   const microTarget = (k: string) => sel.g.micronutrientTargets?.[k] ?? DEFAULT_RDA_MICROS[k] ?? DEFAULT_EXTENDED_TARGETS[k] ?? 0;
   const extras = [
     { key: 'fib', value: sel.fiber, target: sel.g.fiberG ?? 30, color: 'var(--macro-carbs)', label: 'Fib' },
-    { key: 'sat', value: sel.micros.saturatedFatG ?? 0, target: microTarget('saturatedFatG'), color: 'var(--macro-fat)', label: 'Sat' },
+    { key: 'sat', value: sel.micros.saturatedFatG ?? 0, target: microTarget('saturatedFatG'), color: 'var(--macro-fat)', label: 'SFA' },
     { key: 'na', value: sel.micros.sodiumMg ?? 0, target: microTarget('sodiumMg'), color: '#e2607f', label: 'Na' },
     { key: 'k', value: sel.micros.potassiumMg ?? 0, target: microTarget('potassiumMg'), color: '#e2607f', label: 'K' },
   ];

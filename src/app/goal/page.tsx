@@ -1,5 +1,7 @@
 'use client';
 
+import { useLocale } from '@/lib/i18n/locale';
+
 import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React, { useState } from 'react';
 import Link from 'next/link';
@@ -247,10 +249,11 @@ function CheckInRing({ daysLeft, progress, dayProgress, due }: { daysLeft: numbe
   );
 }
 
-const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAY_LETTERS = { en: ['M', 'T', 'W', 'T', 'F', 'S', 'S'], uk: ['П', 'В', 'С', 'Ч', 'П', 'С', 'Н'] };
 
 /** The week's targets as stacked protein / fat / carb blocks, sized by calories. */
 function ProgramCard({ goals }: { goals: UserGoals }) {
+  const locale = useLocale();
   const daily: DailyMacroTargets = { calories: goals.dailyCalories, proteinG: goals.proteinG, carbsG: goals.carbsG, fatG: goals.fatG, fiberG: goals.fiberG };
   const cycling = !!goals.weeklyCyclingEnabled && !!goals.weeklySchedule;
   const days = WEEKDAY_KEYS.map((k) => (cycling ? goals.weeklySchedule?.[k] ?? daily : daily));
@@ -282,7 +285,7 @@ function ProgramCard({ goals }: { goals: UserGoals }) {
                     </div>
                   ))}
                 </div>
-                <span className="text-muted-foreground text-[1rem] mt-1">{DAY_LETTERS[i]}</span>
+                <span translate="no" className="text-muted-foreground text-[1rem] mt-1">{DAY_LETTERS[locale][i]}</span>
               </div>
             );
           })}

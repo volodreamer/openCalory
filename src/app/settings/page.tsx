@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/shell/app-shell";
 import { ThemeSwitcher } from "@/components/theme/theme-switcher";
 import { InterfaceStylePicker } from "@/components/theme/interface-style-picker";
+import { LanguagePicker } from "@/components/settings/language-picker";
 import { useUiStyle } from "@/lib/ui-style";
 import { BackupPanel } from "@/components/settings/backup-panel";
 import { MacroFactorImportCard } from "@/components/settings/macrofactor-import-card";
@@ -159,6 +160,10 @@ export default function SettingsPage() {
               <div className="pt-1 space-y-2">
                 <h3 className="text-xs font-semibold text-muted-foreground">Interface</h3>
                 <InterfaceStylePicker />
+              </div>
+              <div className="pt-1 space-y-2">
+                <h3 className="text-xs font-semibold text-muted-foreground">Language</h3>
+                <LanguagePicker />
               </div>
             </section>
 

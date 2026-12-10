@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo, Geist, Geist_Mono } from "next/font/google";
+import { Archivo, Geist, Geist_Mono, Roboto_Flex } from "next/font/google";
+import { DomTranslator } from "@/components/i18n/dom-translator";
 import { ThemeProvider } from "@/components/theme/theme-provider";
 import { PwaRegister } from "@/components/shell/pwa-register";
 import { VisualViewportSync } from "@/components/shell/visual-viewport-sync";
@@ -17,12 +18,19 @@ import "./macrofactor-theme.css";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
-  subsets: ["latin"],
+  subsets: ["latin", "cyrillic"],
 });
 
 const archivo = Archivo({
   variable: "--font-archivo",
   subsets: ["latin"],
+  axes: ["wdth"],
+});
+
+// Archivo has no Cyrillic: Ukrainian titles fall through to Roboto Flex, a similar wide grotesque.
+const robotoFlex = Roboto_Flex({
+  variable: "--font-title-cyrillic",
+  subsets: ["cyrillic"],
   axes: ["wdth"],
 });
 
@@ -81,7 +89,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} ${archivo.variable} dark h-full antialiased`}
+      className={`${geistSans.variable} ${geistMono.variable} ${archivo.variable} ${robotoFlex.variable} dark h-full antialiased`}
       data-ui="mf"
       suppressHydrationWarning
     >
@@ -96,6 +104,7 @@ export default function RootLayout({
               <RouteDirectionProvider>
                 <PwaRegister />
                 <VisualViewportSync />
+                <DomTranslator />
                 <AppBootGate>{children}</AppBootGate>
               </RouteDirectionProvider>
             </MotionRoot>
