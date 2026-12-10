@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '512x512',
         type: 'image/png',
       },
-      // Android adaptive icons crop to a circle/squircle. The OF mark fills the canvas edge to edge on purpose (as MacroFactor's does).
+      // Android adaptive icons crop to a circle/squircle. Launchers show about the middle 81%, so the OF mark is scaled to fill ~75% of the visible tile, like MacroFactor's.
       {
         src: '/icons/icon-maskable-192.png',
         sizes: '192x192',

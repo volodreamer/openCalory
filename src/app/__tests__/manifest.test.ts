@@ -71,7 +71,7 @@ describe('Task 13: Manifest, Service Worker & PwaRegister', () => {
       const sw = fs.readFileSync(swPath, 'utf-8');
 
       // Version bump
-      expect(sw).toContain("CACHE_NAME = 'opencalory-v14'");
+      expect(sw).toContain("CACHE_NAME = 'opencalory-v15'");
 
       // Precache assets: includes /wasm/sqlite3.wasm and /wasm/fts-ranker.wasm, excludes 21MB /data/food-catalog.db.gz (persisted in OPFS)
       const precacheMatch = sw.match(/const\s+PRECACHE_ASSETS\s*=\s*\[([\s\S]*?)\]/);
