@@ -20,7 +20,7 @@ export default function manifest(): MetadataRoute.Manifest {
         sizes: '512x512',
         type: 'image/png',
       },
-      // Android adaptive icons crop to a circle/squircle: these keep the mark in the safe zone.
+      // Android adaptive icons crop to a circle/squircle. The OF mark fills the canvas edge to edge on purpose (as MacroFactor's does).
       {
         src: '/icons/icon-maskable-192.png',
         sizes: '192x192',
