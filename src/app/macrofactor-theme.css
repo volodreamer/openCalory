@@ -119,7 +119,7 @@ html:not([data-ui="classic"]):not(.light) .liquid-glass-active-pill {
 /* ---- MacroFactor dashboard pieces ---- */
 
 .mf-display {
-  font-family: var(--font-archivo), var(--font-sans);
+  font-family: var(--font-archivo), var(--font-title-cyrillic), var(--font-sans);
   font-variation-settings: "wdth" 125;
   font-weight: 800;
   letter-spacing: 0.01em;

@@ -1,5 +1,7 @@
 'use client';
 
+import { getLocale } from '@/lib/i18n/locale';
+
 import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React, { useEffect, useRef } from 'react';
 import { AppShell } from '@/components/shell/app-shell';
@@ -36,6 +38,7 @@ function shortTitle(iso: string): string {
   const diff = Math.round((date.getTime() - today.getTime()) / 86_400_000);
   if (diff === -1) return 'Yesterday';
   if (diff === 1) return 'Tomorrow';
+  if (getLocale() === 'uk') return date.toLocaleDateString('uk-UA', { weekday: 'short', day: 'numeric', month: 'short' });
   return `${SHORT_DAYS[date.getDay()]}, ${SHORT_MONTHS[date.getMonth()]} ${date.getDate()}`;
 }
 
