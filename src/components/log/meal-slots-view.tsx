@@ -14,7 +14,10 @@ import {
   cloneEntrySnapshot,
   useDiaryViewMode,
 } from './diary-entries-view';
-import { MfEntryCard, MfHourlyTimeline } from './mf-hourly-timeline';
+import { MfEntryCard, MfHourlyTimeline, type HourAction } from './mf-hourly-timeline';
+import { MfSelectionBar, type SelectionBarAction, type SelectionMode } from './mf-selection-bar';
+import { MfDateTimeSheet, MfDatesSheet, MfTimeSheet } from './mf-pickers';
+import { copyEntries, entryTime, moveEntries, placementNow, type Placement } from '@/lib/log/entry-actions';
 import { MfBottomSheet, MfLogMoreSheet } from './mf-log-more-sheet';
 import { MicronutrientPanel } from '@/components/dashboard/micronutrient-panel';
 import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
@@ -28,29 +31,40 @@ const OVERVIEW_FALLBACK_GOALS: UserGoals = {
   id: 'active', dailyCalories: 2000, proteinG: 150, carbsG: 200, fatG: 65, fiberG: 30,
   micronutrientTargets: { ...DEFAULT_RDA_MICROS }, mealSlots: [], updatedAt: 0,
 };
-import { Plus, RotateCcw, Trash2, Check, CopyPlus, Calendar, ChefHat, X } from 'lucide-react';
+import { Plus, RotateCcw, Check, Calendar } from 'lucide-react';
 
 const nowMs = () => Date.now();
+
+interface SelectionState {
+  active: boolean;
+  /** Day the selection was made on; plain selecting ends when the day changes. */
+  date: string;
+  ids: string[];
+  mode: SelectionMode;
+  /** Entries being copied or moved (kept while you swipe to other days). */
+  clip: FoodLogEntry[];
+  multiPaste: boolean;
+}
+const NO_SELECTION = (date: string): SelectionState => ({ active: false, date, ids: [], mode: 'select', clip: [], multiPaste: false });
+type PickerState = null | 'time' | 'dates' | 'datetime';
 
 export function MealSlotsView() {
   const activeDate = useLoggerStore((s) => s.activeDate);
   const openSheet = useLoggerStore((s) => s.openSheet);
   const openSheetAtHour = useLoggerStore((s) => s.openSheetAtHour);
   const setEditingEntry = useLoggerStore((s) => s.setEditingEntry);
+  const setViewingEntry = useLoggerStore((s) => s.setViewingEntry);
   const showUndoToast = useLoggerStore((s) => s.showUndoToast);
 
   const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
   const [isCopyDrawerOpen, setIsCopyDrawerOpen] = useState(false);
   const [diaryViewMode, setDiaryViewMode] = useDiaryViewMode();
-  const [selectionState, setSelectionState] = useState<{ date: string; active: boolean; ids: string[] }>({
-    date: activeDate, active: false, ids: [],
-  });
-  const [isCopyToDateOpen, setIsCopyToDateOpen] = useState(false);
+  const [sel, setSel] = useState<SelectionState>(() => NO_SELECTION(activeDate));
+  const [picker, setPicker] = useState<PickerState>(null);
   const [isOverviewOpen, setIsOverviewOpen] = useState(false);
   const logPrefs = useLogUiStore((s) => s.prefs);
   const userGoals = useLiveQuery(() => db.userGoals.get('active'), []);
-  const [copyTargetDate, setCopyTargetDate] = useState(() => offsetIsoDate(activeDate, 1));
   const [recipeSeedIngredients, setRecipeSeedIngredients] = useState<CustomRecipeIngredient[] | null>(null);
   const [isPreparingRecipe, setIsPreparingRecipe] = useState(false);
   const feedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -83,19 +97,15 @@ export function MealSlotsView() {
   );
 
 
-  const isSelectMode = selectionState.date === activeDate && selectionState.active;
-  const selectedIdSet = useMemo(
-    () => new Set(selectionState.date === activeDate ? selectionState.ids : []),
-    [selectionState, activeDate]
-  );
+  // Copy and Move keep going across days; plain selecting belongs to the day it started on.
+  const isSelectMode = sel.active && (sel.mode !== 'select' || sel.date === activeDate);
+  const isPicking = isSelectMode && sel.mode === 'select';
+  const selectedIdSet = useMemo(() => new Set(isPicking ? sel.ids : []), [isPicking, sel.ids]);
   const activeSelectedEntries = useMemo(
-    () => (isSelectMode ? sortedLogs.filter((entry) => selectedIdSet.has(entry.id)) : []),
-    [isSelectMode, sortedLogs, selectedIdSet]
+    () => (isPicking ? sortedLogs.filter((entry) => selectedIdSet.has(entry.id)) : []),
+    [isPicking, sortedLogs, selectedIdSet]
   );
-  const selectedTotalCalories = useMemo(
-    () => activeSelectedEntries.reduce((sum, e) => sum + (Number(e.nutritionSnapshot?.calories) || 0), 0),
-    [activeSelectedEntries]
-  );
+  const exitSelection = () => { setSel(NO_SELECTION(activeDate)); setPicker(null); };
 
   const showCopyFeedback = (msg: string) => {
     setCopyFeedback(msg);
@@ -126,43 +136,122 @@ export function MealSlotsView() {
 
   const handleToggleSelectMode = () => {
     triggerHaptic(6);
-    setIsCopyToDateOpen(false);
-    setSelectionState((prev) => ({ date: activeDate, active: !(prev.date === activeDate && prev.active), ids: [] }));
+    setPicker(null);
+    setSel((prev) => (prev.active && prev.date === activeDate ? NO_SELECTION(activeDate) : { ...NO_SELECTION(activeDate), active: true }));
   };
 
   const handleToggleEntrySelection = (entryId: string) => {
     triggerHaptic(6);
-    setSelectionState((prev) => {
-      const cur = prev.date === activeDate ? prev.ids : [];
+    setSel((prev) => {
+      const cur = prev.active && prev.date === activeDate ? prev.ids : [];
       return {
-        date: activeDate,
+        ...NO_SELECTION(activeDate),
         active: true,
         ids: cur.includes(entryId) ? cur.filter((id) => id !== entryId) : [...cur, entryId],
       };
     });
   };
 
-  const handleToggleSelectAll = () => {
-    triggerHaptic(6);
-    setSelectionState((prev) => {
-      const cur = prev.date === activeDate ? prev.ids : [];
-      const allChecked = sortedLogs.length > 0 && sortedLogs.every((e) => cur.includes(e.id));
-      return { date: activeDate, active: true, ids: allChecked ? [] : sortedLogs.map((e) => e.id) };
-    });
-  };
-
   const handleSelectAllEntries = () => {
     triggerHaptic(6);
-    setIsCopyToDateOpen(false);
-    setSelectionState({ date: activeDate, active: true, ids: sortedLogs.map((e) => e.id) });
+    setSel({ ...NO_SELECTION(activeDate), active: true, ids: sortedLogs.map((e) => e.id) });
   };
 
   const handleCopyDayTo = () => {
-    const todayIso = getTodayIsoDate();
-    setCopyTargetDate(activeDate < todayIso ? todayIso : offsetIsoDate(activeDate, 1));
-    setSelectionState({ date: activeDate, active: true, ids: sortedLogs.map((e) => e.id) });
-    setIsCopyToDateOpen(true);
+    if (sortedLogs.length === 0) return;
+    setSel({ ...NO_SELECTION(activeDate), active: true, ids: sortedLogs.map((e) => e.id), mode: 'copy', clip: sortedLogs.map(cloneEntrySnapshot) });
   };
+
+  const plural = (n: number) => `${n} ${n === 1 ? 'food' : 'foods'}`;
+  const dayName = (iso: string) => {
+    const today = getTodayIsoDate();
+    if (iso === today) return 'today';
+    if (iso === offsetIsoDate(today, 1)) return 'tomorrow';
+    if (iso === offsetIsoDate(today, -1)) return 'yesterday';
+    const [y, m, d] = iso.split('-').map(Number);
+    return new Date(y, m - 1, d).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+  };
+
+  const doCopy = async (placements: Placement[], stay = false) => {
+    const clip = sel.clip;
+    if (clip.length === 0 || placements.length === 0) return;
+    try {
+      const ids = await copyEntries(clip, placements);
+      triggerHaptic(10);
+      const where = placements.length === 1 ? dayName(placements[0].date) : `${placements.length} days`;
+      showCopyFeedback(`Copied ${plural(clip.length)} to ${where}`);
+      showUndoToast({ message: `Copied ${plural(clip.length)} to ${where}`, onUndo: async () => { await db.foodLogs.bulkDelete(ids); } });
+      if (!stay) exitSelection();
+      else setPicker(null);
+    } catch (err) {
+      console.error('Failed to copy entries:', err);
+    }
+  };
+
+  const doMove = async (entries: FoodLogEntry[], placement: Placement, verb = 'Moved') => {
+    if (entries.length === 0) return;
+    try {
+      const before = await moveEntries(entries, placement);
+      triggerHaptic(10);
+      const msg = verb === 'Moved' ? `Moved ${plural(entries.length)} to ${dayName(placement.date)}` : `${verb} ${plural(entries.length)}`;
+      showUndoToast({ message: msg, onUndo: async () => { await db.foodLogs.bulkPut(before); } });
+      exitSelection();
+    } catch (err) {
+      console.error('Failed to move entries:', err);
+    }
+  };
+
+  const handleHourAction = (hour: number) => {
+    if (isSelectMode && sel.mode === 'copy') {
+      void doCopy([{ date: activeDate, kind: 'at', hour }], sel.multiPaste);
+    } else if (isSelectMode && sel.mode === 'move') {
+      void doMove(sel.clip, { date: activeDate, kind: 'at', hour });
+    } else {
+      openSheetAtHour('search', hour);
+    }
+  };
+  const hourAction: HourAction = isSelectMode && sel.mode === 'copy' ? 'paste' : isSelectMode && sel.mode === 'move' ? 'move' : 'add';
+
+  const startMode = (mode: 'copy' | 'move') => {
+    if (activeSelectedEntries.length === 0) return;
+    setSel((prev) => ({ ...prev, mode, clip: activeSelectedEntries.map(cloneEntrySnapshot), multiPaste: false }));
+  };
+
+  const firstTime = (() => {
+    const list = isPicking ? activeSelectedEntries : sel.clip;
+    if (list.length === 0) return { hour: new Date().getHours(), minute: new Date().getMinutes() };
+    const d = new Date(Math.min(...list.map(entryTime)));
+    return { hour: d.getHours(), minute: d.getMinutes() };
+  })();
+
+  const todayIso = getTodayIsoDate();
+  const n = activeSelectedEntries.length;
+  const barActions: SelectionBarAction[] =
+    sel.mode === 'copy'
+      ? [
+          { label: 'To Now', onClick: () => void doCopy([placementNow()]) },
+          { label: 'To Today', onClick: () => void doCopy([{ date: todayIso, kind: 'keep' }]) },
+          { label: 'To Tomorrow', onClick: () => void doCopy([{ date: offsetIsoDate(todayIso, 1), kind: 'keep' }]) },
+          { label: 'To Dates', onClick: () => setPicker('dates') },
+          { label: 'To Date & Time', onClick: () => setPicker('datetime') },
+          { label: 'Paste Inline', active: !sel.multiPaste, onClick: () => setSel((p) => ({ ...p, multiPaste: false })) },
+          { label: 'Multi-Paste Inline', active: sel.multiPaste, onClick: () => setSel((p) => ({ ...p, multiPaste: true })) },
+        ]
+      : sel.mode === 'move'
+        ? [
+            { label: 'To Today', onClick: () => void doMove(sel.clip, { date: todayIso, kind: 'keep' }) },
+            { label: 'To Tomorrow', onClick: () => void doMove(sel.clip, { date: offsetIsoDate(todayIso, 1), kind: 'keep' }) },
+            { label: 'To Date & Time', onClick: () => setPicker('datetime') },
+          ]
+        : [
+            { label: 'Edit', disabled: n !== 1, onClick: () => { const e = activeSelectedEntries[0]; exitSelection(); if (e) setViewingEntry(e); } },
+            { label: 'Copy', disabled: n === 0, onClick: () => startMode('copy') },
+            { label: 'Move', disabled: n === 0, onClick: () => startMode('move') },
+            { label: 'Remove', disabled: n === 0, onClick: () => void handleDeleteSelected() },
+            { label: 'Modify Timestamp', disabled: n === 0, onClick: () => setPicker('time') },
+            { label: 'Save as Recipe', disabled: n === 0 || isPreparingRecipe, onClick: () => void handleOpenSaveAsRecipe() },
+          ];
+  const barCount = sel.mode === 'select' ? n : sel.clip.length;
 
   const handleClearDay = async () => {
     if (sortedLogs.length === 0) return;
@@ -170,7 +259,7 @@ export function MealSlotsView() {
     try {
       await db.foodLogs.bulkDelete(snapshots.map((e) => e.id));
       triggerHaptic(12);
-      setSelectionState({ date: activeDate, active: false, ids: [] });
+      exitSelection();
       showUndoToast({
         message: `Cleared ${snapshots.length} ${snapshots.length === 1 ? 'entry' : 'entries'}`,
         onUndo: async () => {
@@ -195,36 +284,13 @@ export function MealSlotsView() {
     }
   };
 
-  const handleCopySelectedToDate = async () => {
-    if (activeSelectedEntries.length === 0 || !copyTargetDate.trim()) return;
-    const target = copyTargetDate.trim();
-    try {
-      const { count, insertedIds } = await copyLogsFromDate(activeDate, target, activeSelectedEntries.map((e) => e.id));
-      triggerHaptic(10);
-      setIsCopyToDateOpen(false);
-      setSelectionState({ date: activeDate, active: false, ids: [] });
-      if (count > 0) {
-        showCopyFeedback(`Copied ${count} to ${target}`);
-        showUndoToast({
-          message: `Copied ${count} ${count === 1 ? 'item' : 'items'} to ${target}`,
-          onUndo: async () => {
-            if (insertedIds.length > 0) await db.foodLogs.bulkDelete(insertedIds);
-          },
-        });
-      }
-    } catch (err) {
-      console.error('Failed to copy selected entries to date:', err);
-    }
-  };
-
   const handleDeleteSelected = async () => {
     if (activeSelectedEntries.length === 0) return;
     const snapshots = activeSelectedEntries.map(cloneEntrySnapshot);
     try {
       await db.foodLogs.bulkDelete(snapshots.map((s) => s.id));
       triggerHaptic(12);
-      setIsCopyToDateOpen(false);
-      setSelectionState({ date: activeDate, active: false, ids: [] });
+      exitSelection();
       showUndoToast({
         message: `Removed ${snapshots.length} ${snapshots.length === 1 ? 'entry' : 'entries'}`,
         onUndo: async () => {
@@ -269,28 +335,12 @@ export function MealSlotsView() {
 
       <section aria-labelledby="food-log-entries-heading" className="space-y-3">
         <h2 id="food-log-entries-heading" className="sr-only">Logged Entries</h2>
-        {(isSelectMode || copyFeedback) && (
-          <div data-no-day-swipe className="flex flex-wrap items-center gap-2">
-            {copyFeedback && (
-              <span className="animate-check-pop text-[0.8125rem] text-[var(--macro-carbs)] flex items-center gap-1 font-semibold">
-                <Check className="w-3.5 h-3.5" aria-hidden="true" />
-                {copyFeedback}
-              </span>
-            )}
-            {isSelectMode && (
-              <>
-                <span className="text-[0.9375rem] text-muted-foreground mr-auto">Tap entries to select</span>
-                {sortedLogs.length > 0 && (
-                  <button type="button" onClick={handleToggleSelectAll} className="touch-target tactile-press px-3.5 py-1.5 rounded-full bg-surface-sub text-[0.8125rem] text-foreground font-medium">
-                    {activeSelectedEntries.length === sortedLogs.length ? 'Clear' : 'Select All'}
-                  </button>
-                )}
-                <button type="button" onClick={handleToggleSelectMode} aria-pressed={isSelectMode} className="touch-target tactile-press inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-foreground text-background text-[0.8125rem] font-semibold">
-                  <X className="w-3.5 h-3.5" aria-hidden="true" />
-                  <span>Cancel</span>
-                </button>
-              </>
-            )}
+        {copyFeedback && (
+          <div data-no-day-swipe className="flex items-center gap-2">
+            <span className="animate-check-pop text-[0.8125rem] text-[var(--macro-carbs)] flex items-center gap-1 font-semibold">
+              <Check className="w-3.5 h-3.5" aria-hidden="true" />
+              {copyFeedback}
+            </span>
           </div>
         )}
 
@@ -327,22 +377,20 @@ export function MealSlotsView() {
             )}
             <MfHourlyTimeline
               entries={sortedLogs}
-              isSelectMode={isSelectMode}
+              isSelectMode={isPicking}
+              hourAction={hourAction}
               prefs={logPrefs}
-              onAdd={(hour) => openSheetAtHour('search', hour)}
+              onAdd={handleHourAction}
               renderEntry={(entry) => (
                 <MfEntryCard
                   key={entry.id}
                   entry={entry}
-                  isExpanded={!isSelectMode && expandedEntryId === entry.id}
-                  isSelectMode={isSelectMode}
-                  isSelected={isSelectMode && selectedIdSet.has(entry.id)}
+                  isSelectMode={isPicking}
+                  isSelected={isPicking && selectedIdSet.has(entry.id)}
                   hideDetails={logPrefs.hideFoodDetails}
-                  onToggleExpand={() => setExpandedEntryId((prev) => (prev === entry.id ? null : entry.id))}
+                  onOpen={() => setViewingEntry(entry)}
                   onToggleSelect={() => handleToggleEntrySelection(entry.id)}
-                  onEdit={() => setEditingEntry(entry)}
-                  onDuplicate={() => void handleDuplicateEntry(entry)}
-                  onDelete={() => void handleDeleteEntry(entry)}
+                  onLongPress={() => { if (!isSelectMode) setSel({ ...NO_SELECTION(activeDate), active: true, ids: [entry.id] }); }}
                 />
               )}
             />
@@ -352,9 +400,9 @@ export function MealSlotsView() {
             entries={sortedLogs}
             viewMode={diaryViewMode}
             onAddForMeal={(mealId) => openSheet('search', mealId)}
-            isSelectMode={isSelectMode}
+            isSelectMode={isPicking}
             renderEntry={(entry, idx, { showMealPill }) => {
-              const isExpanded = !isSelectMode && expandedEntryId === entry.id;
+              const isExpanded = !isPicking && expandedEntryId === entry.id;
               return (
                 <DiaryLogEntryRow
                   key={entry.id}
@@ -362,8 +410,8 @@ export function MealSlotsView() {
                   index={idx}
                   showMealPill={showMealPill}
                   isExpanded={isExpanded}
-                  isSelectMode={isSelectMode}
-                  isSelected={isSelectMode && selectedIdSet.has(entry.id)}
+                  isSelectMode={isPicking}
+                  isSelected={isPicking && selectedIdSet.has(entry.id)}
                   variant="log"
                   onToggleExpand={() => setExpandedEntryId((prev) => (prev === entry.id ? null : entry.id))}
                   onToggleSelect={() => handleToggleEntrySelection(entry.id)}
@@ -372,7 +420,7 @@ export function MealSlotsView() {
                   onDelete={() => void handleDeleteEntry(entry)}
                   onTouchStart={(e) => { rowTouchStartX.current = e.touches[0]?.clientX ?? null; }}
                   onTouchEnd={(e) => {
-                    if (isSelectMode || rowTouchStartX.current === null) return;
+                    if (isPicking || rowTouchStartX.current === null) return;
                     const dx = (e.changedTouches[0]?.clientX ?? rowTouchStartX.current) - rowTouchStartX.current;
                     rowTouchStartX.current = null;
                     if (dx < -48) setExpandedEntryId(entry.id);
@@ -424,83 +472,33 @@ export function MealSlotsView() {
 
         </div>
 
-        {isSelectMode && activeSelectedEntries.length > 0 && (
-          <div
-            role="region"
-            aria-label="Multi-select actions"
-            data-testid="multi-select-action-bar"
-            className="sticky bottom-[calc(8.75rem+env(safe-area-inset-bottom))] sm:bottom-[calc(9.25rem+env(safe-area-inset-bottom))] z-30 surface-elevated-sheet rounded-2xl p-3 sm:p-3.5 space-y-2.5 animate-sheet-in"
-          >
-            <div className="flex items-center justify-between gap-2 text-xs">
-              <span className="font-semibold text-foreground tabular-nums">
-                {activeSelectedEntries.length} selected ·{' '}
-                <span className="text-[var(--macro-calories)]">{Math.round(selectedTotalCalories).toLocaleString()} kcal</span>
-              </span>
-              <button type="button" onClick={handleToggleSelectMode} className="tactile-press text-[11px] font-medium text-muted-foreground hover:text-foreground px-2 py-0.5 rounded-full">
-                Cancel
-              </button>
-            </div>
-
-            {isCopyToDateOpen && (
-              <div className="flex flex-wrap items-center justify-between gap-2 p-2.5 rounded-xl bg-surface-sub border border-border/60">
-                <label htmlFor="multi-copy-target-date" className="text-[11px] font-semibold text-foreground shrink-0">Target Date</label>
-                <div className="flex items-center gap-2 flex-1 justify-end">
-                  <input
-                    id="multi-copy-target-date"
-                    aria-label="Target date"
-                    type="date"
-                    value={copyTargetDate}
-                    onChange={(e) => setCopyTargetDate(e.target.value)}
-                    className="px-2.5 py-1 text-base sm:text-xs font-medium tabular-nums rounded-lg bg-card border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-ring"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void handleCopySelectedToDate()}
-                    className="touch-target tactile-press px-3 py-1.5 rounded-full bg-foreground text-background text-[11px] font-semibold hover:opacity-90 tabular-nums shrink-0"
-                  >
-                    Confirm Copy ({activeSelectedEntries.length})
-                  </button>
-                </div>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void handleOpenSaveAsRecipe()}
-                disabled={isPreparingRecipe}
-                className="touch-target tactile-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-foreground text-background text-xs font-semibold hover:opacity-90 disabled:opacity-50"
-              >
-                <ChefHat className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Save as Recipe</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  triggerHaptic(6);
-                  const todayIso = getTodayIsoDate();
-                  setCopyTargetDate(activeDate < todayIso ? todayIso : offsetIsoDate(activeDate, 1));
-                  setIsCopyToDateOpen((prev) => !prev);
-                }}
-                aria-expanded={isCopyToDateOpen}
-                className="touch-target tactile-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-sub border border-border/60 hover:bg-card text-foreground text-xs font-semibold"
-              >
-                <CopyPlus className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-                <span>Copy to Date...</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => void handleDeleteSelected()}
-                className="touch-target tactile-press inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-surface-sub border border-border/60 hover:bg-card text-foreground text-xs font-semibold ml-auto"
-              >
-                <Trash2 className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
-                <span>Delete Selected</span>
-              </button>
-            </div>
-          </div>
+        {isSelectMode && (
+          <MfSelectionBar
+            mode={sel.mode}
+            count={barCount}
+            actions={barActions}
+            onBack={() => (sel.mode === 'select' ? exitSelection() : setSel((p) => ({ ...p, mode: 'select', clip: [], multiPaste: false, date: p.date })))}
+          />
         )}
+        <MfTimeSheet
+          open={picker === 'time'}
+          initial={firstTime}
+          label="Modify timestamp"
+          onClose={() => setPicker(null)}
+          onDone={(hour, minute) => void doMove(activeSelectedEntries, { date: activeDate, kind: 'at', hour, minute }, 'Retimed')}
+        />
+        <MfDatesSheet open={picker === 'dates'} onClose={() => setPicker(null)} onDone={(dates) => void doCopy(dates.map((date) => ({ date, kind: 'keep' as const })))} />
+        <MfDateTimeSheet
+          open={picker === 'datetime'}
+          initialDate={activeDate}
+          initialTime={firstTime}
+          onClose={() => setPicker(null)}
+          onDone={(date, hour, minute) => {
+            const placement: Placement = { date, kind: 'at', hour, minute };
+            if (sel.mode === 'move') void doMove(sel.clip, placement);
+            else void doCopy([placement]);
+          }}
+        />
       </section>
 
       <MfLogMoreSheet
@@ -551,7 +549,7 @@ export function MealSlotsView() {
         initialIngredients={recipeSeedIngredients}
         onClose={() => setRecipeSeedIngredients(null)}
         onSaved={(saved: CustomRecipe) => {
-          setSelectionState({ date: activeDate, active: false, ids: [] });
+          exitSelection();
           setRecipeSeedIngredients(null);
           showCopyFeedback(`Saved "${saved.name}"`);
         }}

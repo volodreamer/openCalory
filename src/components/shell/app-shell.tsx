@@ -28,6 +28,7 @@ import { initClientCatalogIfCached } from "@/lib/foods/client-catalog";
 import { isTestEnvironment, triggerHaptic } from "@/lib/motion";
 import { useFocusTrap } from "@/hooks/use-focus-trap";
 
+const MfEntryDetailSheet = dynamic(() => import("@/components/log/mf-entry-detail-sheet").then((m) => m.MfEntryDetailSheet), { ssr: false });
 const EditLogEntryDrawer = dynamic(() => import("@/components/logging/edit-log-entry-drawer").then((m) => m.EditLogEntryDrawer), { ssr: false });
 const BarcodeScannerDrawer = dynamic(() => import("@/components/scanner/barcode-scanner-drawer").then((m) => m.BarcodeScannerDrawer), { ssr: false });
 const AiMealScannerSheet = dynamic(() => import("@/components/scanner/ai-meal-scanner-sheet").then((m) => m.AiMealScannerSheet), { ssr: false });
@@ -124,6 +125,8 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
   const activeMealSlot = useLoggerStore((s) => s.activeMealSlot);
   const editingEntry = useLoggerStore((s) => s.editingEntry);
   const setEditingEntry = useLoggerStore((s) => s.setEditingEntry);
+  const viewingEntry = useLoggerStore((s) => s.viewingEntry);
+  const setViewingEntry = useLoggerStore((s) => s.setViewingEntry);
   const editingWeight = useLoggerStore((s) => s.editingWeight);
   const syncAuthLocked = useLoggerStore((s) => s.syncAuthLocked);
   const { isLocalOnly } = useLocalOnlyConfig();
@@ -254,6 +257,7 @@ export function AppShell({ children, onQuickAction }: AppShellProps) {
         {activeSheet === "ai-scan" && !isLocalOnly && <AiMealScannerSheet open date={activeDate} mealSlot={activeMealSlot} onClose={closeSheet} />}
         {activeSheet === "meal-ideas" && !isLocalOnly && <AiMealIdeasDrawer open date={activeDate} onClose={closeSheet} />}
         {activeSheet === "weight" && <WeighInDrawer open initialEntry={editingWeight} defaultDate={activeDate} onClose={closeSheet} />}
+        {viewingEntry !== null && <MfEntryDetailSheet entry={viewingEntry} onClose={() => setViewingEntry(null)} />}
         {editingEntry !== null && <EditLogEntryDrawer entry={editingEntry} onClose={() => setEditingEntry(null)} />}
       </div>
     </div>

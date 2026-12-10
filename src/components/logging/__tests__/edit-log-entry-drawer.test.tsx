@@ -585,12 +585,9 @@ describe('EditLogEntryDrawer & Notes Display', () => {
     const rowBtn = rowTitle.closest('button')!;
     fireEvent.click(rowBtn);
 
-    expect(screen.getByText('With berries')).toBeInTheDocument();
-    const editBtn = screen.getByRole('button', { name: /^edit$/i });
-    expect(editBtn).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /log again/i })).toBeInTheDocument();
-
-    fireEvent.click(editBtn);
+    // Tapping the entry opens the food detail sheet, which shows the note; Details opens the full editor
+    expect(await screen.findByText('With berries')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^details$/i }));
 
     const dialog = await screen.findByTestId('edit-log-entry-drawer');
     fireEvent.change(within(dialog).getByLabelText(/portion amount/i), { target: { value: '100' } });
@@ -602,10 +599,6 @@ describe('EditLogEntryDrawer & Notes Display', () => {
       expect(saved?.amount).toBe(100);
       expect(saved?.nutritionSnapshot.calories).toBe(70);
       expect(saved?.note).toBe('Plain bowl');
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('Plain bowl')).toBeInTheDocument();
     });
   });
 

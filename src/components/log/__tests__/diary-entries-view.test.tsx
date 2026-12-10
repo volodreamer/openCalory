@@ -265,7 +265,7 @@ describe('DiaryEntriesView, DiaryViewToggle, MealCategoryPill & MealCategorySele
     fireEvent.click(screen.getByRole('button', { name: /^select$/i }));
     fireEvent.click(within(logSection).getByLabelText(/select eggs benedict/i));
     fireEvent.click(within(logSection).getByLabelText(/select salmon bowl/i));
-    expect(screen.getByTestId('multi-select-action-bar')).toHaveTextContent('2 selected');
+    expect(screen.getByTestId('multi-select-action-bar')).toHaveTextContent('2 Foods');
   });
 
   it('resolves time-of-day meal slot in QuickAddDrawer when Auto and allows editing mealSlot in EditLogEntryDrawer', async () => {

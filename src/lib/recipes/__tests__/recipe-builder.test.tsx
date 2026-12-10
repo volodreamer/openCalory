@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import React, { act } from 'react';
 import { describe, test, expect, beforeEach, vi } from 'vitest';
+import { MfEntryDetailSheet } from '@/components/log/mf-entry-detail-sheet';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { db } from '@/lib/db/opencalory-db';
 import {
@@ -352,12 +353,16 @@ describe('Recipe Builder, Date Copy & Unified Log Views', () => {
       fireEvent.click(addFoodBtn);
       expect(useLoggerStore.getState().activeSheet).toBe('search');
 
-      // Test delete entry (actions open when the entry card is tapped)
+      // Tapping an entry opens its detail sheet, where Remove deletes it
       fireEvent.click(screen.getByText('Greek Yogurt').closest('button')!);
-      const deleteBtn = screen.getByRole('button', { name: /delete greek yogurt/i });
+      const viewing = useLoggerStore.getState().viewingEntry;
+      expect(viewing?.name).toBe('Greek Yogurt');
+      const sheet = render(React.createElement(MfEntryDetailSheet, { entry: viewing!, onClose: () => useLoggerStore.getState().setViewingEntry(null) }));
       await act(async () => {
-        fireEvent.click(deleteBtn);
+        fireEvent.click(await sheet.findByRole('button', { name: /^remove$/i }));
       });
+      sheet.unmount();
+      act(() => useLoggerStore.getState().setViewingEntry(null));
 
       await waitFor(async () => {
         const count = await db.foodLogs.where('date').equals('2026-11-14').count();
