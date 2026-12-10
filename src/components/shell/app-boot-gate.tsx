@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { BootSplashOverlay, type BootOverlayMode } from "./boot-splash-overlay";
 import { useLoggerStore } from "@/stores/logger-store";
 import { db } from "@/lib/db/opencalory-db";
@@ -29,6 +29,26 @@ function isJsdomEnvironment(): boolean {
  * content mounts until Cloud Sync access is verified, then reveals the page
  * with an authored dissolve transition.
  */
+/** When access was last confirmed. Within a week the app opens straight away and re-checks quietly. */
+const BOOT_OK_KEY = "openfactor:boot-verified-at";
+const QUIET_BOOT_MS = 7 * 24 * 60 * 60 * 1000;
+function recentlyVerified(): boolean {
+  try {
+    const at = Number(window.localStorage.getItem(BOOT_OK_KEY));
+    return Number.isFinite(at) && at > 0 && Date.now() - at < QUIET_BOOT_MS;
+  } catch {
+    return false;
+  }
+}
+function markVerified(ok: boolean) {
+  try {
+    if (ok) window.localStorage.setItem(BOOT_OK_KEY, String(Date.now()));
+    else window.localStorage.removeItem(BOOT_OK_KEY);
+  } catch {
+    /* storage unavailable: the gate just shows each time */
+  }
+}
+
 export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
   const bypassInTests = !forceGate && isJsdomEnvironment();
   const [phase, setPhase] = useState<BootPhase>(
@@ -39,6 +59,17 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
   );
   const timersRef = useRef<Array<ReturnType<typeof setTimeout>>>([]);
   const isMountedRef = useRef(true);
+  // Quiet boot: skip the splash (before first paint) when access was confirmed recently.
+  const quietRef = useRef(false);
+  useLayoutEffect(() => {
+    if (bypassInTests || forceGate) return;
+    if (recentlyVerified()) {
+      quietRef.current = true;
+      // Reads localStorage (an external store) before first paint; doing it in useState would mismatch server HTML.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setPhase("ready");
+    }
+  }, [bypassInTests, forceGate]);
 
   const scheduleTimer = useCallback((fn: () => void, ms: number) => {
     const id = setTimeout(() => {
@@ -57,6 +88,12 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
 
   const revealApp = useCallback(
     (confirmedLabel: string) => {
+      markVerified(true);
+      if (quietRef.current) {
+        // Already showing the app; nothing to reveal.
+        setPhase("ready");
+        return;
+      }
       const reduced = prefersReducedMotion();
       setStatusLabel(confirmedLabel);
       setPhase("confirmed");
@@ -92,6 +129,7 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
       const minProminentMs = reduced ? 100 : 560;
 
       const waitMinHold = async () => {
+        if (quietRef.current) return;
         const remaining = Math.max(0, minProminentMs - (Date.now() - startedAt));
         if (remaining > 0) {
           await new Promise<void>((resolve) => {
@@ -144,6 +182,8 @@ export function AppBootGate({ children, forceGate = false }: AppBootGateProps) {
         if (!isMountedRef.current) return;
 
         if (data.authRequired && !data.authenticated) {
+          markVerified(false);
+          quietRef.current = false;
           useLoggerStore.getState().setSyncAuthLocked(true);
           setStatusLabel("Passphrase Required");
           setPhase("locked");

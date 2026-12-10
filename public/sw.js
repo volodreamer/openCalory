@@ -1,6 +1,7 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
+// v13: never cache Next.js RSC payloads (a stale one forced a full reload on tab switches).
 // v11: Strategy overview + Edit Goal. v10: Strategy (goal planner) and insight pages. v9: Body Metrics page. v8: OpenFactor icons (O over F) + new pages (bumping the name drops old caches).
-const CACHE_NAME = 'opencalory-v12';
+const CACHE_NAME = 'opencalory-v13';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -66,6 +67,18 @@ self.addEventListener('fetch', (event) => {
 
   // Only handle same-origin requests
   if (url.origin !== self.location.origin) {
+    return;
+  }
+
+  // 0. Next.js in-app navigation payloads (RSC): straight to the network, never cached. A cached
+  //    payload from an older build doesn't match the running app, and Next.js answers that with a
+  //    full page reload (which shows the boot screen). Offline, the failed fetch makes Next.js fall
+  //    back to a normal navigation, which the HTML strategy below serves from cache.
+  if (
+    url.searchParams.has('_rsc') ||
+    event.request.headers?.get?.('RSC') === '1' ||
+    Boolean(event.request.headers?.has?.('Next-Router-Prefetch'))
+  ) {
     return;
   }
 
