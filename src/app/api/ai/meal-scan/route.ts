@@ -94,8 +94,9 @@ async function handlePost(request: Request) {
       : '',
     'Per component you MUST provide: name, grams (>0), per100g (calories, protein, carbs, fat, fiber in g), and microsPer100g (estimated per 100g for all applicable keys: sodiumMg, potassiumMg, calciumMg, ironMg, magnesiumMg, zincMg, vitaminAMcg, vitaminCMg, vitaminDMcg, vitaminB6Mg, vitaminB12Mcg, folateMcg, sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG).',
     'ALWAYS include a populated microsPer100g object on every item with realistic non-zero estimates for its vitamins, minerals, and extended nutrients (sugarG, addedSugarG, saturatedFatG, cholesterolMg, caffeineMg, alcoholG); only omit individual keys whose value is 0.',
-    'Return ONLY a compact JSON object with a top-level "items" array (NOT a bare array) matching this schema:',
-    '{"items":[{"name":"Chicken Breast, Grilled","grams":150,"per100g":{"calories":165,"protein":31,"carbs":0,"fat":3.6,"fiber":0},"microsPer100g":{"sodiumMg":74,"potassiumMg":256,"calciumMg":15,"ironMg":1,"magnesiumMg":29,"zincMg":1,"vitaminB6Mg":0.6,"vitaminB12Mcg":0.3,"folateMcg":4,"saturatedFatG":1,"cholesterolMg":85}}]}',
+    'Also group the components into the dishes as served (e.g. "Philadelphia Salmon Roll", 4 pieces; "Greek Salad", 1 bowl) in a top-level "dishes" array, and give every item "dish" (0-based index into dishes) plus a kitchen measure "amount" and "unit" that matches its grams (e.g. 0.5 cup, 4 slices, 1.5 tbsp, 1 medium). Name items in USDA style ("White Rice, Cooked", "Cream Cheese").',
+    'Return ONLY a compact JSON object with top-level "dishes" and "items" arrays (NOT a bare array) matching this schema:',
+    '{"dishes":[{"name":"Grilled Chicken with Rice","quantity":1,"unit":"plate"}],"items":[{"name":"Chicken Breast, Grilled","grams":150,"dish":0,"amount":1,"unit":"breast","per100g":{"calories":165,"protein":31,"carbs":0,"fat":3.6,"fiber":0},"microsPer100g":{"sodiumMg":74,"potassiumMg":256,"calciumMg":15,"ironMg":1,"magnesiumMg":29,"zincMg":1,"vitaminB6Mg":0.6,"vitaminB12Mcg":0.3,"folateMcg":4,"saturatedFatG":1,"cholesterolMg":85}}]}',
   ]
     .filter(Boolean)
     .join('\n');
@@ -176,7 +177,7 @@ async function handlePost(request: Request) {
     try {
       const parsed = parseAiJsonResponse(rawAiOutput, AiMealScanResponseSchema);
       const enrichedItems = await enrichMealItemsWithStaples(parsed.items);
-      return { items: enrichedItems };
+      return { items: enrichedItems, ...(parsed.dishes?.length ? { dishes: parsed.dishes } : {}) };
     } catch (err: unknown) {
       if (err instanceof AiServiceError) {
         throw err;

@@ -154,13 +154,26 @@ export const AiMealItemSchema = z.preprocess(
     microsPer100g: AiMicronutrientsSchema.nullable()
       .optional()
       .transform((v) => v ?? undefined),
+    /** Index into the response's "dishes": the served dish this ingredient belongs to. */
+    dish: z.number().int().min(0).nullable().optional().catch(undefined).transform((v) => v ?? undefined),
+    /** Kitchen measure matching grams, e.g. 0.5 cup or 4 slices. */
+    amount: z.number().positive().nullable().optional().catch(undefined).transform((v) => v ?? undefined),
+    unit: z.string().trim().min(1).max(24).nullable().optional().catch(undefined).transform((v) => v ?? undefined),
   })
 );
+
+/** A dish as served (one roll of sushi, a bowl of soup), made of the items that point at it. */
+export const AiMealDishSchema = z.object({
+  name: z.string().trim().min(1),
+  quantity: z.number().positive().catch(1),
+  unit: z.string().trim().min(1).max(24).catch('serving'),
+});
 
 export const AiMealScanResponseSchema = z.preprocess(
   (val) => (Array.isArray(val) ? { items: val } : val),
   z.object({
     items: z.array(AiMealItemSchema).min(1),
+    dishes: z.array(AiMealDishSchema).optional().catch(undefined),
   })
 );
 
@@ -208,6 +221,7 @@ export const AiLabelOcrResponseSchema = z.preprocess(
 export type AiMacroNutrients = z.infer<typeof AiMacroNutrientsSchema>;
 export type AiMealItem = z.infer<typeof AiMealItemSchema>;
 export type AiMealScanResponse = z.infer<typeof AiMealScanResponseSchema>;
+export type AiMealDish = z.infer<typeof AiMealDishSchema>;
 export type AiMealIdea = z.infer<typeof AiMealIdeaSchema>;
 export type AiMealIdeasResponse = z.infer<typeof AiMealIdeasResponseSchema>;
 export type AiLabelOcrResponse = z.infer<typeof AiLabelOcrResponseSchema>;

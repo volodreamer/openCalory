@@ -6,7 +6,8 @@ import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { Heart, MinusCircle, Pencil, X } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
-import { aggregateDailySummary, type MicroMetric } from '@/lib/nutrition/daily-summary';
+import { aggregateDailySummary } from '@/lib/nutrition/daily-summary';
+import { NutrientBreakdown, fmtVal } from './nutrient-breakdown';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { getServingOptionsForFood, scaleFoodByOption } from '@/lib/nutrition/scaling';
 import { togglePinEntry } from '@/lib/foods/search-history';
@@ -25,81 +26,6 @@ const FALLBACK_GOALS: UserGoals = {
 };
 
 type Snapshot = FoodLogEntry['nutritionSnapshot'];
-
-/** Breakdown rows in MacroFactor's order and wording. 'macro' rows read the macro fields. */
-type Row = { key: string; label: string; macro?: 'calories' | 'protein' | 'carbs' | 'fat' | 'fiber' | 'net' };
-const SECTIONS: Array<{ title: string; color: string; rows: Row[] }> = [
-  { title: 'Carb Breakdown', color: 'var(--macro-carbs)', rows: [
-    { key: 'carbs', label: 'Carbs', macro: 'carbs' }, { key: 'fiber', label: 'Fiber', macro: 'fiber' },
-    { key: 'net', label: 'Net (Non-fiber)', macro: 'net' }, { key: 'starchG', label: 'Starch' },
-    { key: 'sugarG', label: 'Sugars' }, { key: 'addedSugarG', label: 'Sugars Added' },
-  ] },
-  { title: 'Fat Breakdown', color: 'var(--macro-fat)', rows: [
-    { key: 'fat', label: 'Fat', macro: 'fat' }, { key: 'monounsaturatedFatG', label: 'Monounsaturated' },
-    { key: 'polyunsaturatedFatG', label: 'Polyunsaturated' }, { key: 'omega3G', label: 'Omega-3' },
-    { key: 'omega3AlaG', label: 'Omega-3 ALA' }, { key: 'omega3DhaG', label: 'Omega-3 DHA' },
-    { key: 'omega3EpaG', label: 'Omega-3 EPA' }, { key: 'omega6G', label: 'Omega-6' },
-    { key: 'saturatedFatG', label: 'Saturated' }, { key: 'transFatG', label: 'Trans Fat' },
-  ] },
-  { title: 'Protein Breakdown', color: 'var(--macro-protein)', rows: [
-    { key: 'protein', label: 'Protein', macro: 'protein' },
-    ...['Cysteine', 'Histidine', 'Isoleucine', 'Leucine', 'Lysine', 'Methionine', 'Phenylalanine', 'Threonine', 'Tryptophan', 'Tyrosine', 'Valine']
-      .map((n) => ({ key: `${n.toLowerCase()}G`, label: n })),
-  ] },
-  { title: 'Vitamins', color: '#8b7cf0', rows: [
-    { key: 'vitaminB1Mg', label: 'B1, Thiamine' }, { key: 'vitaminB2Mg', label: 'B2, Riboflavin' },
-    { key: 'vitaminB3Mg', label: 'B3, Niacin' }, { key: 'vitaminB5Mg', label: 'B5, Pantothenic Acid' },
-    { key: 'vitaminB6Mg', label: 'B6, Pyridoxine' }, { key: 'vitaminB12Mcg', label: 'B12, Cobalamin' },
-    { key: 'folateMcg', label: 'Folate' }, { key: 'vitaminAMcg', label: 'Vitamin A' }, { key: 'vitaminCMg', label: 'Vitamin C' },
-    { key: 'vitaminDMcg', label: 'Vitamin D' }, { key: 'vitaminEMg', label: 'Vitamin E' }, { key: 'vitaminKMcg', label: 'Vitamin K' },
-  ] },
-  { title: 'Minerals', color: '#e2607f', rows: [
-    { key: 'calciumMg', label: 'Calcium' }, { key: 'copperMg', label: 'Copper' }, { key: 'ironMg', label: 'Iron' },
-    { key: 'magnesiumMg', label: 'Magnesium' }, { key: 'manganeseMg', label: 'Manganese' }, { key: 'phosphorusMg', label: 'Phosphorus' },
-    { key: 'potassiumMg', label: 'Potassium' }, { key: 'seleniumMcg', label: 'Selenium' }, { key: 'sodiumMg', label: 'Sodium' },
-    { key: 'zincMg', label: 'Zinc' },
-  ] },
-  { title: 'Other', color: '#3f6fd8', rows: [
-    { key: 'calories', label: 'Calories', macro: 'calories' }, { key: 'alcoholG', label: 'Alcohol' },
-    { key: 'caffeineMg', label: 'Caffeine' }, { key: 'cholesterolMg', label: 'Cholesterol' },
-    { key: 'cholineMg', label: 'Choline' }, { key: 'waterG', label: 'Water' },
-  ] },
-];
-
-/** Limits: the shaded band runs from 0 to the target. Everything else with a target is a floor. */
-const CEILINGS = new Set(['saturatedFatG', 'transFatG', 'addedSugarG', 'cholesterolMg', 'caffeineMg', 'alcoholG', 'sodiumMg']);
-/** The target tick sits at this share of the bar, as in MacroFactor. */
-const TICK = 0.58;
-
-const fmtVal = (n: number) => {
-  if (!Number.isFinite(n) || n <= 0) return '0';
-  if (n >= 100) return String(Math.round(n));
-  return String(Math.round(n * 10) / 10);
-};
-
-function NutrientBar({ label, value, target, unit, color, kind }: {
-  label: string; value: number; target: number; unit: string; color: string; kind: 'macro' | 'floor' | 'ceiling';
-}) {
-  const hasTarget = target > 0;
-  const pct = hasTarget ? Math.round((value / target) * 100) : 0;
-  const max = hasTarget ? target / TICK : Math.max(value, 1);
-  const fill = hasTarget ? Math.min(1, value / max) : 0;
-  const band = !hasTarget ? [0, 1] : kind === 'floor' ? [TICK * 0.8, 1] : kind === 'ceiling' ? [0, TICK] : null;
-  return (
-    <div className="px-4 pb-[29px]" data-testid={`nutrient-${label}`}>
-      <div className="h-5 grid grid-cols-[1fr_auto_4.2rem] items-center gap-2 text-[15px]">
-        <span className="font-medium text-white truncate">{label}</span>
-        <span className="text-[14px] text-white tabular-nums whitespace-nowrap">{hasTarget ? `${fmtVal(value)} / ${fmtVal(target)} ${unit}` : `${fmtVal(value)} ${unit}`}</span>
-        <span className="text-[14px] text-white text-right tabular-nums">{hasTarget ? `${pct}%` : 'No Target'}</span>
-      </div>
-      <div className="relative mt-[10px] h-[15px] bg-[#2a2a2a] overflow-hidden" aria-hidden="true">
-        {band && <span className="absolute inset-y-0" style={{ left: `${band[0] * 100}%`, width: `${(band[1] - band[0]) * 100}%`, backgroundColor: color, opacity: 0.28 }} />}
-        {fill > 0 && <span className="absolute inset-y-0 left-0" style={{ width: `max(${fill * 100}%, 3px)`, backgroundColor: color }} />}
-        {hasTarget && <span className="absolute top-1/2 -translate-y-1/2 w-[2px] h-[8px] bg-[#8a8a8a]" style={{ left: `${TICK * 100}%` }} />}
-      </div>
-    </div>
-  );
-}
 
 function Ring({ pct, color, label }: { pct: number; color: string; label: string }) {
   const r = 24.5, c = 2 * Math.PI * r;
@@ -231,27 +157,6 @@ function DetailBody({ entry, onClose }: { entry: FoodLogEntry; onClose: () => vo
     { v: snapshot.carbs, label: 'Carbs', pct: share((snapshot.carbs || 0) * 4), bg: '#145a2e' },
   ];
 
-  const rowFor = (row: Row, color: string) => {
-    let value = 0, target = 0, unitLabel = 'g';
-    let kind: 'macro' | 'floor' | 'ceiling' = 'floor';
-    if (row.macro) {
-      kind = row.macro === 'fiber' ? 'floor' : 'macro';
-      if (row.macro === 'net') { value = Math.max(0, (snapshot.carbs || 0) - (snapshot.fiber || 0)); }
-      else {
-        const metric = own[row.macro];
-        value = metric.consumed; target = metric.target;
-        unitLabel = row.macro === 'calories' ? 'kcal' : 'g';
-      }
-    } else {
-      const metric: MicroMetric | undefined = own.micros[row.key];
-      value = Number(snapshot.micros?.[row.key]) || 0;
-      target = metric?.target ?? 0;
-      unitLabel = metric?.unit ?? (row.key.endsWith('Mcg') ? 'mcg' : row.key.endsWith('Mg') ? 'mg' : 'g');
-      if (CEILINGS.has(row.key)) kind = 'ceiling';
-    }
-    return <NutrientBar key={row.key} label={row.label} value={value} target={target} unit={unitLabel} color={color} kind={kind} />;
-  };
-
   return (
     <>
       {!customOpen && <motion.div
@@ -334,12 +239,7 @@ function DetailBody({ entry, onClose }: { entry: FoodLogEntry; onClose: () => vo
               <Ring pct={own.carbs.percent} color="var(--macro-carbs)" label="Carbs" />
             </div>
 
-            {SECTIONS.map((sec) => (
-              <section key={sec.title} aria-label={sec.title}>
-                <h3 className="px-4 mt-7 mb-4 text-[19px] font-bold text-white">{sec.title}</h3>
-                {sec.rows.map((r) => rowFor(r, sec.color))}
-              </section>
-            ))}
+            <NutrientBreakdown summary={own} />
           </div>
           <div className="shrink-0 border-t border-[#2a2a2a] px-4 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] flex items-center gap-2.5 bg-[#1f1f1f]">
             <label className="flex-1 min-w-0 h-[46px] rounded-[8px] bg-[#383838] flex items-center px-4 gap-3">

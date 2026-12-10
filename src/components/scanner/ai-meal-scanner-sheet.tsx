@@ -41,6 +41,8 @@ import type {
   Micronutrients,
 } from '@/types/nutrition';
 import { logTimestamp } from '@/lib/nutrition/log-time';
+import { attachDishes, carryDishes } from '@/lib/ai/plate';
+import { MfAiPlate } from './mf-ai-plate';
 
 const STAGE3_EXTENDED_NUTRIENTS = [
   { key: 'sugarG', name: 'Sugar', unit: 'g' },
@@ -136,6 +138,8 @@ function normalizeDraftItem(
     microsPer100g: it.microsPer100g || {},
     verifiedSource: preserveVerified ? (it.verifiedSource ?? null) : null,
     ...(preserveVerified && it.verifiedFoodId ? { verifiedFoodId: it.verifiedFoodId } : {}),
+    ...(it.dish ? { dish: { ...it.dish } } : {}),
+    ...(it.household ? { household: { ...it.household } } : {}),
   };
 }
 
@@ -144,6 +148,8 @@ function cloneDraftItems(items: AiDraftItem[]): AiDraftItem[] {
     ...it,
     per100g: { ...it.per100g },
     microsPer100g: it.microsPer100g ? { ...it.microsPer100g } : {},
+    ...(it.dish ? { dish: { ...it.dish } } : {}),
+    ...(it.household ? { household: { ...it.household } } : {}),
   }));
 }
 
@@ -238,6 +244,8 @@ export interface AiMealScannerSheetProps {
   date?: string;
   mealSlot?: string;
   enableSpeculativeScan?: boolean;
+  /** MacroFactor style: review on the full-screen AI plate, and scan as soon as a photo is picked. */
+  plateView?: boolean;
   onClose: () => void;
 }
 
@@ -246,6 +254,7 @@ export function AiMealScannerSheet({
   date,
   mealSlot,
   enableSpeculativeScan,
+  plateView = false,
   onClose,
 }: AiMealScannerSheetProps) {
   const storeDate = useLoggerStore((s) => s.activeDate);
@@ -397,7 +406,7 @@ export function AiMealScannerSheet({
           }, DEFAULT_CLIENT_SCAN_TIMEOUT_MS);
 
           let res: Response | null = null;
-          let data: { items?: Partial<AiDraftItem>[]; error?: string };
+          let data: { items?: Partial<AiDraftItem>[]; dishes?: Array<{ name?: unknown; quantity?: unknown; unit?: unknown }>; error?: string };
           try {
             res = await fetch('/api/ai/meal-scan', {
               method: 'POST',
@@ -422,7 +431,7 @@ export function AiMealScannerSheet({
               }, remainingMs);
             }
 
-            data = await consumeProgressStream<{ items?: Partial<AiDraftItem>[]; error?: string }>(res, {
+            data = await consumeProgressStream<typeof data>(res, {
               onProgress: updateProgress,
             });
           } catch (err: unknown) {
@@ -482,7 +491,11 @@ export function AiMealScannerSheet({
             throw new Error('No food items detected. Please try again or add items manually.');
           }
 
-          const itemsWithIds = data.items.map((it) => normalizeDraftItem(it, 'Unknown food', false));
+          const itemsWithIds = attachDishes(
+            data.items.map((it) => normalizeDraftItem(it, 'Unknown food', false)),
+            data.items as Array<{ dish?: unknown; amount?: unknown; unit?: unknown }>,
+            data.dishes,
+          );
           if (scanCacheRef.current.has(cacheKey)) {
             scanCacheRef.current.delete(cacheKey);
           } else if (scanCacheRef.current.size >= CLIENT_SCAN_CACHE_LIMIT) {
@@ -621,7 +634,10 @@ export function AiMealScannerSheet({
     if (!file) return;
     try {
       setScanError(null);
-      setImageDataUrl(await compressImageToJpeg(file, MEAL_SCAN_MAX_DIMENSION, MEAL_SCAN_JPEG_QUALITY));
+      const compressed = await compressImageToJpeg(file, MEAL_SCAN_MAX_DIMENSION, MEAL_SCAN_JPEG_QUALITY);
+      setImageDataUrl(compressed);
+      // MacroFactor style skips the notes step: the photo goes straight to the AI.
+      if (plateView) void handleAnalyzeMeal(compressed);
     } catch (err) {
       console.error('Failed to compress image:', err);
       setScanError('Failed to process image. Please try again with another photo.');
@@ -640,9 +656,9 @@ export function AiMealScannerSheet({
     setRetryAttempt(0);
   };
 
-  const handleAnalyzeMeal = async () => {
+  const handleAnalyzeMeal = async (imageOverride?: string) => {
     const trimmedContext = contextPrompt.trim();
-    const effectiveImage = inputMode === 'text' ? null : imageDataUrl;
+    const effectiveImage = imageOverride ?? (inputMode === 'text' ? null : imageDataUrl);
     if (!effectiveImage && !trimmedContext) return;
 
     const requestId = ++analyzeRequestIdRef.current;
@@ -713,7 +729,7 @@ export function AiMealScannerSheet({
       if (!res.ok) throw new Error(data.error || `Refinement failed with status ${res.status}`);
       if (!Array.isArray(data.items)) throw new Error('Invalid response received from refinement service');
 
-      const refinedItems = data.items.map((it: Partial<AiDraftItem>) => normalizeDraftItem(it, 'Refined item', true));
+      const refinedItems = carryDishes(aiDraft.items, data.items.map((it: Partial<AiDraftItem>) => normalizeDraftItem(it, 'Refined item', true)));
       setAiDraft({ ...aiDraft, items: refinedItems });
       setDraftRevision((r) => r + 1);
       setRefineInstruction('');
@@ -794,11 +810,49 @@ export function AiMealScannerSheet({
     }
   };
 
+  const resetAll = () => {
+    resetDraft();
+    setInputMode('photo');
+    setImageDataUrl(null);
+    setContextPrompt('');
+    setRefineInstruction('');
+    setScanError(null);
+    setRefineError(null);
+    setIsSwapModalOpen(false);
+    setSwapTargetItem(null);
+    setIsRecipeBuilderOpen(false);
+    setRecipeSeedIngredients(null);
+    setIsRescanning(false);
+  };
+
+  if (plateView && showReviewStage && aiDraft) {
+    return (
+      <MfAiPlate
+        items={aiDraft.items}
+        date={effectiveDate}
+        mealSlot={resolveNewMealSlot(effectiveMealSlot)}
+        createdAt={logTimestamp(effectiveDate)}
+        onItemsChange={(items) => { setAiDraft({ ...aiDraft, items }); setDraftRevision((r) => r + 1); }}
+        onLogged={(entries) => {
+          const ids = entries.map((e) => e.id);
+          useLoggerStore.getState().showUndoToast({
+            message: entries.length === 1 ? `Logged ${entries[0].name}` : `Logged ${entries.length} foods`,
+            onUndo: async () => { await db.foodLogs.bulkDelete(ids); },
+          });
+          resetAll();
+          onClose();
+        }}
+        onClose={() => { resetAll(); onClose(); }}
+        refine={{ value: refineInstruction, onChange: setRefineInstruction, onSubmit: () => void handleRefineAi(), busy: isRefining, error: refineError }}
+      />
+    );
+  }
+
   const renderAnalyzeSection = (disabled: boolean) => (
     <>
       <button
         type="button"
-        onClick={handleAnalyzeMeal}
+        onClick={() => void handleAnalyzeMeal()}
         disabled={disabled || isAnalyzing}
         className="tactile-press w-full py-3 rounded-full bg-foreground text-background font-semibold text-xs hover:opacity-90 disabled:opacity-50 flex items-center justify-center gap-2 shadow-xs"
       >

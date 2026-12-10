@@ -20,7 +20,7 @@ export function hourLabel(h: number) {
 }
 
 const EMOJI_RULES: [RegExp, string][] = [
-  [/banana/i, '🍌'], [/apple/i, '🍎'], [/berr/i, '🫐'], [/orange|citrus|mandarin/i, '🍊'], [/grape/i, '🍇'],
+  [/sushi|maki|nigiri|sashimi|philadelphia roll|california roll|\broll\b/i, '🍣'], [/banana/i, '🍌'], [/apple/i, '🍎'], [/berr/i, '🫐'], [/orange|citrus|mandarin/i, '🍊'], [/grape/i, '🍇'],
   [/egg/i, '🥚'], [/toast|bread|bagel|bun/i, '🍞'], [/oat|porridge|cereal|granola|muesli/i, '🥣'],
   [/yog(h)?urt|kefir|айран/i, '🥛'], [/milk|latte|cappuccino/i, '🥛'], [/coffee|espresso/i, '☕'], [/tea\b/i, '🍵'],
   [/cheese|cottage|curd/i, '🧀'], [/chicken|turkey/i, '🍗'], [/beef|steak|pork|meat/i, '🥩'],
