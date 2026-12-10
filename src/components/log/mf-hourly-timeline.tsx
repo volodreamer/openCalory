@@ -113,7 +113,7 @@ export function MfEntryCard({ entry, isSelectMode, isSelected, hideDetails = fal
           aria-checked={isSelected}
           aria-label={`Select ${entry.name}`}
           onClick={() => { triggerHaptic(6); onToggleSelect(); }}
-          className="absolute -left-[42.7px] top-[13.1px] w-[20.8px] h-[20.8px] rounded-full flex items-center justify-center bg-background"
+          className="absolute -left-[42.7px] top-[20.8px] w-[20.8px] h-[20.8px] rounded-full flex items-center justify-center bg-background"
         >
           <svg viewBox="0 0 22 22" className="w-full h-full" aria-hidden="true">
             <circle cx="11" cy="11" r="9.9" fill="none" stroke="#fff" strokeWidth="2.2" />
