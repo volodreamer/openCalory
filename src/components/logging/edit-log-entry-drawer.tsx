@@ -150,7 +150,7 @@ function findMatchingServingOption(options: FoodServingOption[], unit: string): 
   });
 }
 
-async function resolveFoodForEntry(entry: FoodLogEntry): Promise<FoodItem | null> {
+export async function resolveFoodForEntry(entry: FoodLogEntry): Promise<FoodItem | null> {
   if (!entry.foodId || entry.source === 'quick_add') return null;
   try {
     if (entry.source === 'recipe' || entry.foodId.startsWith('recipe:')) {

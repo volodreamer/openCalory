@@ -48,6 +48,8 @@ export interface LoggerState {
   searchInitialQuery: string;
   aiDraft: AiDraft | null;
   editingEntry: FoodLogEntry | null;
+  /** Entry open in the MacroFactor-style food detail sheet. */
+  viewingEntry: FoodLogEntry | null;
   editingWeight: WeightLogEntry | null;
   recipeSeedIngredients: CustomRecipeIngredient[] | null;
   undoToast: UndoToastItem | null;
@@ -63,6 +65,7 @@ export interface LoggerState {
   setAiDraft: (draft: AiDraft | null) => void;
   resetDraft: () => void;
   setEditingEntry: (entry: FoodLogEntry | null) => void;
+  setViewingEntry: (entry: FoodLogEntry | null) => void;
   setEditingWeight: (entry: WeightLogEntry | null) => void;
   setRecipeSeedIngredients: (ingredients: CustomRecipeIngredient[] | null) => void;
   openRecipeBuilderWithIngredients: (ingredients: CustomRecipeIngredient[]) => void;
@@ -111,6 +114,7 @@ export const useLoggerStore = create<LoggerState>((set) => ({
   searchInitialQuery: '',
   aiDraft: null,
   editingEntry: null,
+  viewingEntry: null,
   editingWeight: null,
   recipeSeedIngredients: null,
   undoToast: null,
@@ -148,6 +152,7 @@ export const useLoggerStore = create<LoggerState>((set) => ({
   setAiDraft: (draft) => set({ aiDraft: draft }),
   resetDraft: () => set({ aiDraft: null }),
   setEditingEntry: (entry) => set({ editingEntry: entry }),
+  setViewingEntry: (entry) => set({ viewingEntry: entry }),
   setEditingWeight: (entry) => set({ editingWeight: entry }),
   setRecipeSeedIngredients: (ingredients) =>
     set({ recipeSeedIngredients: ingredients }),

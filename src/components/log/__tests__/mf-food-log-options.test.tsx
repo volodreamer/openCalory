@@ -36,15 +36,11 @@ const renderTimeline = (entries: FoodLogEntry[], prefs = DEFAULT_LOG_PREFS) =>
         <MfEntryCard
           key={e.id}
           entry={e}
-          isExpanded={false}
           isSelectMode={false}
           isSelected={false}
           hideDetails={prefs.hideFoodDetails}
-          onToggleExpand={() => {}}
+          onOpen={() => {}}
           onToggleSelect={() => {}}
-          onEdit={() => {}}
-          onDuplicate={() => {}}
-          onDelete={() => {}}
         />
       )}
     />

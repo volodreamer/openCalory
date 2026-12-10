@@ -132,7 +132,7 @@ function MfLogPage() {
       <div onTouchStart={handleTouchStart} onTouchEnd={handleTouchEnd} className="min-h-[100dvh]">
       <PageStagger className="flex flex-col gap-4 px-4 sm:px-6 lg:px-8 pb-8">
         <StaggerItem>
-          <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-4'} space-y-4`}>
+          <div className={`mf-hero-band -mx-4 sm:-mx-6 lg:-mx-8 px-4 sm:px-6 lg:px-8 pt-0 sm:pt-6 ${calendarOpen ? 'pb-0' : 'pb-[9.6px]'} space-y-4`}>
             <MfTitleBar
               title={
                 <DatePickerPopover
