@@ -216,3 +216,21 @@ html { overscroll-behavior-y: contain; }
   background: var(--background);
   pointer-events: none;
 }
+
+/* Ellipsis that clips only sideways: trimmed text boxes keep their descenders and accents
+   (у, р, Й, Ї) instead of having them cut off at the cap line. */
+/*
+ * One-line text cut off with "…". These labels are also trimmed to cap height, so descenders
+ * (у, р, g) and marks above capitals (Ї, Й) stick out of the box; some browsers clip both axes
+ * when text-overflow is set. The padding gives the clip room above and below, and the matching
+ * negative margin keeps the layout exactly where it was.
+ */
+.truncate-x {
+  overflow-x: clip;
+  overflow-y: visible;
+  overflow-clip-margin: 0.35em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding-block: 0.35em;
+  margin-block: -0.35em;
+}
