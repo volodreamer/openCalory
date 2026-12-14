@@ -7,6 +7,8 @@ export interface ReadCompletionStreamOptions {
   signal?: AbortSignal;
   onChunk?: (info: { chunks: number; bytes: number }) => void;
   onActivity?: () => void;
+  /** The provider's finish_reason (stop, length, …) when it sends one. */
+  onFinishReason?: (reason: string) => void;
 }
 
 function toAbortError(signal: AbortSignal): AiServiceError {
@@ -131,13 +133,16 @@ export async function readCompletionStream(
     }
 
     const frame = parsed as {
-      choices?: Array<{ delta?: { content?: unknown } }>;
+      choices?: Array<{ delta?: { content?: unknown }; finish_reason?: unknown }>;
       error?: { message?: unknown } | string;
     };
 
     if (frame.error && !frame.choices) {
       throw new AiServiceError('AI provider returned an error frame mid-stream', 502);
     }
+
+    const finish = frame.choices?.[0]?.finish_reason;
+    if (typeof finish === 'string' && finish) options?.onFinishReason?.(finish);
 
     const deltaText = extractDeltaText(frame.choices?.[0]?.delta?.content);
     if (deltaText.length > 0) {

@@ -80,7 +80,8 @@ async function handlePost(request: Request) {
       ],
       {
         temperature: 0,
-        maxTokens: 1500,
+        // Gemini counts its thinking against this limit, so leave plenty of room for the reply.
+        maxTokens: 4096,
         signal: request.signal,
       }
     );
