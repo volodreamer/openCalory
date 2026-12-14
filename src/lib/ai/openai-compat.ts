@@ -287,8 +287,15 @@ async function pingAndSelectCandidates(
   });
 }
 
-async function parseBufferedJsonContent(res: Response): Promise<string> {
-  const content = (await res.json())?.choices?.[0]?.message?.content;
+/** A reply that hit the output limit is cut off mid-JSON; say so instead of failing to parse it. */
+const isCutOff = (finish: string | null) => finish !== null && /^(length|max_tokens|MAX_TOKENS)$/.test(finish);
+const cutOffError = () => new AiServiceError('The AI reply was cut off before it finished (output limit reached)', 502);
+
+async function parseBufferedJsonContent(res: Response, onFinish?: (f: string) => void): Promise<string> {
+  const body = await res.json();
+  const finish = body?.choices?.[0]?.finish_reason;
+  if (typeof finish === 'string' && finish) onFinish?.(finish);
+  const content = body?.choices?.[0]?.message?.content;
   const text = typeof content === 'string'
     ? content
     : Array.isArray(content)
@@ -329,6 +336,7 @@ async function executeCandidateCompletion(
   const modelFormatKey = `${endpoint}|${candidate.model}`;
   let chunkCount = 0;
   let stageLabel = options?.stream ? 'stream' : 'buffered';
+  let finishReason: string | null = null;
 
   const executeFetch = async (flags: CandidateRequestFlags) => {
     const payload: Record<string, unknown> = {
@@ -478,12 +486,15 @@ async function executeCandidateCompletion(
           if (!receivedFirstChunk) { receivedFirstChunk = true; options?.onPhase?.('receiving_output'); }
           options?.onChunk?.(info);
         },
+        onFinishReason: (f) => { finishReason = f; },
       });
+      if (isCutOff(finishReason)) throw cutOffError();
       if (streamedContent.trim().length === 0) throw new AiServiceError('AI returned empty message content', 502);
       options?.onPhase?.('finalizing');
       logDiagnostic('ai_provider', {
         phase: 'completion', attempt: attemptLabel, stage: stageLabel, event: 'completion_ok',
         outcome: 'ok', status: 200, upstreamStatus: res.status, elapsedMs: Math.max(0, Date.now() - startedAt), chunks: chunkCount,
+        finish: finishReason ?? undefined, chars: streamedContent.length,
       });
       return streamedContent;
     }
@@ -493,11 +504,13 @@ async function executeCandidateCompletion(
       options?.onPhase?.('buffered_response');
       logDiagnostic('ai_provider', { phase: 'completion', attempt: attemptLabel, stage: stageLabel, event: 'stream_fallback_buffered' });
     }
-    const bufferedContent = await parseBufferedJsonContent(res);
+    const bufferedContent = await parseBufferedJsonContent(res, (f) => { finishReason = f; });
+    if (isCutOff(finishReason)) throw cutOffError();
     if (options?.stream === true) options?.onPhase?.('finalizing');
     logDiagnostic('ai_provider', {
       phase: 'completion', attempt: attemptLabel, stage: stageLabel, event: 'completion_ok',
       outcome: 'ok', status: 200, upstreamStatus: res.status, elapsedMs: Math.max(0, Date.now() - startedAt),
+      finish: finishReason ?? undefined, chars: bufferedContent.length,
     });
     return bufferedContent;
   } catch (err: unknown) {
@@ -510,6 +523,7 @@ async function executeCandidateCompletion(
         phase: 'completion', attempt: attemptLabel, stage: stageLabel, event: 'completion_error',
         outcome: outcome === 'ok' ? 'upstream_error' : outcome, status, elapsedMs: Math.max(0, Date.now() - startedAt),
         transportCode: extractTransportCode(err), ...(chunkCount > 0 ? { chunks: chunkCount } : {}),
+        ...(finishReason ? { finish: finishReason } : {}),
       }, true);
     }
     throw err;

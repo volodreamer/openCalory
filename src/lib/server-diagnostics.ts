@@ -26,6 +26,9 @@ export interface DiagnosticFields {
   upstreamStatus?: number;
   transportCode?: string;
   chunks?: number;
+  /** Why the model stopped (stop, length…) and how long its reply was. */
+  finish?: string;
+  chars?: number;
   dropped?: number;
 }
 
@@ -86,6 +89,8 @@ function serializeEntry(
   set('stage', sanitizeToken(fields.stage, SAFE_TOKEN_RE));
   if (fields.phase && VALID_PHASES.has(fields.phase)) entry.phase = fields.phase;
   set('event', sanitizeToken(fields.event, SAFE_TOKEN_RE));
+  set('finish', sanitizeToken(fields.finish, SAFE_TOKEN_RE));
+  if (typeof fields.chars === 'number' && Number.isFinite(fields.chars)) entry.chars = Math.round(fields.chars);
   if (fields.outcome && VALID_OUTCOMES.has(fields.outcome)) entry.outcome = fields.outcome;
   set('elapsedMs', sanitizeElapsedMs(fields.elapsedMs));
   set('status', sanitizeHttpStatus(fields.status));
@@ -167,6 +172,11 @@ export function withDiagnosticScope<T>(operation: DiagnosticOperation, fn: () =>
 }
 
 export function logDiagnostic(component: DiagnosticComponent, fields: DiagnosticFields, important = false): void {
+  // Each AI call's outcome also goes to stdout (sanitized like the file), so slow or failed scans show in the host's logs.
+  if (component === 'ai_provider' && (important || fields.event === 'completion_ok')) {
+    const out = serializeEntry(component, fields, diagnosticStorage.getStore());
+    if (out) console.info(`[ai] ${out.trim()}`);
+  }
   if (!getLogFilePath()) return;
   const line = serializeEntry(component, fields, diagnosticStorage.getStore());
   if (!line) return;

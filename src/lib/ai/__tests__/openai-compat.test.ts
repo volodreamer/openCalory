@@ -518,6 +518,33 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
     expect(fetchCount).toBe(3);
   });
 
+  it('treats a reply cut off at the output limit as a failure and moves on to the next model', async () => {
+    process.env.AI_BASE_URL = 'https://cutoff-test.local/v1';
+    process.env.AI_API_KEY = 'sk-test';
+    process.env.AI_MODEL = 'model-a';
+    process.env.AI_FALLBACK_MODELS = 'model-b';
+    process.env.AI_SKIP_FALLBACK_PING = 'true';
+    const models: string[] = [];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      models.push(body.model);
+      const cut = body.model === 'model-a';
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ 'content-type': 'application/json' }),
+        json: async () => ({
+          choices: [{ finish_reason: cut ? 'length' : 'stop', message: { content: cut ? '{"items":[{"name":"Bre' : '{"items":[{"name":"Bread"}]}' } }],
+        }),
+      };
+    }));
+    const out = await callVisionChatCompletion([{ role: 'user', content: 'bread' }]);
+    expect(out).toContain('Bread');
+    expect(models).toEqual(['model-a', 'model-b']);
+    delete process.env.AI_FALLBACK_MODELS;
+    delete process.env.AI_SKIP_FALLBACK_PING;
+  });
+
   it('deduplicates concurrent identical requests and serves cached responses when enableCache is true', async () => {
     process.env.AI_BASE_URL = 'https://cache-test.local/v1';
     process.env.AI_API_KEY = 'sk-test';
