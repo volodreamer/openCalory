@@ -12,6 +12,13 @@ import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
+import {
+  SCAN_JOB_HEADER,
+  getScanJob,
+  isValidJobId,
+  startOrJoinScanJob,
+  type ScanEmit,
+} from '@/lib/ai/scan-jobs';
 
 export const maxDuration = 240;
 
@@ -23,6 +30,39 @@ export async function POST(request: Request) {
   return runDiagnosedRoute('ai_meal_scan', () => handlePost(request), {
     signal: request.signal,
   });
+}
+
+/** Poll a background scan job: 202 while running, 200 with the result, or the error. */
+export async function GET(request: Request) {
+  const localOnlyError = requireNotServerLocalOnly();
+  if (localOnlyError) return localOnlyError;
+  const authError = requireSyncAuth(request);
+  if (authError) return authError;
+
+  const id = new URL(request.url).searchParams.get('job');
+  if (!isValidJobId(id)) {
+    return NextResponse.json({ error: 'Invalid job id' }, { status: 400, headers: NO_STORE_HEADERS });
+  }
+  const job = getScanJob(id);
+  if (!job) {
+    return NextResponse.json({ state: 'missing' }, { status: 404, headers: NO_STORE_HEADERS });
+  }
+  if (job.state === 'pending') {
+    return NextResponse.json(
+      { state: 'pending', phase: job.lastPhase ?? 'connecting', chunks: job.lastChunks ?? 0 },
+      { status: 202, headers: NO_STORE_HEADERS }
+    );
+  }
+  if (job.state === 'error') {
+    return NextResponse.json(
+      { state: 'error', error: job.error },
+      { status: job.status ?? 500, headers: NO_STORE_HEADERS }
+    );
+  }
+  return NextResponse.json(
+    { state: 'done', result: job.result },
+    { status: 200, headers: NO_STORE_HEADERS }
+  );
 }
 
 async function handlePost(request: Request) {
@@ -114,7 +154,8 @@ async function handlePost(request: Request) {
     : promptText;
 
   const runMealScan = async (
-    emit?: (phase: AiProgressPhase, chunks?: number, message?: string) => void
+    emit?: (phase: AiProgressPhase, chunks?: number, message?: string) => void,
+    signal: AbortSignal | undefined = request.signal
   ) => {
     let lastChunkEmitAt = 0;
     let lastEmittedChunks = 0;
@@ -132,7 +173,7 @@ async function handlePost(request: Request) {
         temperature: 0,
         // Gemini counts its thinking against this limit, so leave plenty of room for the reply.
         maxTokens: 8192,
-        signal: request.signal,
+        signal,
         ...(emit
           ? {
               stream: true,
@@ -187,6 +228,37 @@ async function handlePost(request: Request) {
       throw new AiServiceError(message, 422);
     }
   };
+
+  const jobId = request.headers.get(SCAN_JOB_HEADER);
+  if (isValidJobId(jobId)) {
+    // Run detached from this request: if the phone locks, the scan still finishes and
+    // the client picks the result up with GET ?job=<id> (or by POSTing again).
+    const job = startOrJoinScanJob(jobId, (emit) => runMealScan(emit, undefined));
+    const follow = async (emit?: ScanEmit) => {
+      if (emit) {
+        job.listeners.add(emit);
+        if (job.lastPhase) emit(job.lastPhase, job.lastChunks);
+      }
+      try {
+        return await job.promise;
+      } finally {
+        if (emit) job.listeners.delete(emit);
+      }
+    };
+    if (wantsProgressStream(request)) {
+      return createProgressStreamResponse((emit) => follow(emit), {
+        timeoutMs: getServerAiTimeouts().overallTimeoutMs,
+      });
+    }
+    try {
+      const result = await follow();
+      return NextResponse.json(result, { status: 200, headers: NO_STORE_HEADERS });
+    } catch (err: unknown) {
+      const status = err instanceof AiServiceError ? err.status : 422;
+      const message = err instanceof Error ? err.message : 'Failed to scan meal';
+      return NextResponse.json({ error: message }, { status, headers: NO_STORE_HEADERS });
+    }
+  }
 
   if (wantsProgressStream(request)) {
     return createProgressStreamResponse((emit) => runMealScan(emit), {

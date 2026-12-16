@@ -77,6 +77,57 @@ const MAX_SERVER_TIMEOUT_HEADER_MS = 3_600_000;
 const CLIENT_RETRY_BASE_DELAY_MS = 1500;
 const CLIENT_RETRY_MAX_DELAY_MS = 8000;
 const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503]);
+// When the connection drops (phone locked, app switched), the scan keeps running on the
+// server as a job; the client polls for it instead of starting over.
+const SCAN_JOB_POLL_MS = 2_000;
+
+type ScanJobPoll =
+  | { kind: 'done'; data: unknown }
+  | { kind: 'error'; status: number; message: string }
+  | { kind: 'missing' }
+  | { kind: 'timeout' };
+
+function newScanJobId(): string {
+  const c = typeof globalThis !== 'undefined' ? (globalThis.crypto as Crypto | undefined) : undefined;
+  if (c && typeof c.randomUUID === 'function') return c.randomUUID();
+  return `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+}
+
+async function pollScanJob(
+  jobId: string,
+  signal: AbortSignal,
+  deadlineAt: number,
+  onProgress: (phase: AiProgressPhase, chunks?: number) => void
+): Promise<ScanJobPoll> {
+  const pollMs = process.env.NODE_ENV === 'test' ? 0 : SCAN_JOB_POLL_MS;
+  while (Date.now() < deadlineAt) {
+    if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+    try {
+      const r = await fetch(`/api/ai/meal-scan?job=${encodeURIComponent(jobId)}`, {
+        method: 'GET',
+        cache: 'no-store',
+        signal,
+      });
+      const body = (await r.json().catch(() => ({}))) as {
+        state?: string; result?: unknown; error?: string; phase?: AiProgressPhase; chunks?: number;
+      };
+      if (r.status === 202) {
+        onProgress(body.phase ?? 'connecting', typeof body.chunks === 'number' ? body.chunks : undefined);
+      } else if (r.status === 200 && body.state === 'done') {
+        return { kind: 'done', data: body.result };
+      } else if (r.status === 404 || !body.state) {
+        return { kind: 'missing' };
+      } else {
+        return { kind: 'error', status: r.status, message: body.error || `Meal scan failed with status ${r.status}` };
+      }
+    } catch (err) {
+      if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+      void err; // offline for a moment (e.g. still waking up): keep trying
+    }
+    await waitWithAbort(pollMs, signal);
+  }
+  return { kind: 'timeout' };
+}
 const VALID_VERIFIED_SOURCES = new Set<FoodSource>([
   'staple', 'usda', 'off', 'custom_barcode', 'custom_food', 'quick_add', 'recipe',
 ]);
@@ -206,15 +257,28 @@ export function tryDeterministicRefine(items: AiDraftItem[], instruction: string
   return null;
 }
 
+function useElapsedSeconds(startedAt: number | null): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (startedAt === null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [startedAt]);
+  return startedAt === null ? 0 : Math.max(0, Math.floor((now - startedAt) / 1000));
+}
+
 function MealScanProgressPill({
   phase,
   chunks,
   onCancel,
+  startedAt = null,
 }: {
   phase: AiProgressPhase | null;
   chunks: number;
   onCancel: () => void;
+  startedAt?: number | null;
 }) {
+  const elapsed = useElapsedSeconds(startedAt);
   return (
     <div
       role="status"
@@ -227,6 +291,7 @@ function MealScanProgressPill({
         <span className="w-2 h-2 rounded-full bg-[var(--macro-calories)] shrink-0 motion-safe:animate-pulse" aria-hidden="true" />
         <span className="text-xs font-medium text-foreground tabular-nums truncate">
           {formatProgressPhaseLabel(phase ?? 'connecting', chunks, 'meal-scan')}
+          {elapsed >= 3 ? ` · ${elapsed}s` : ''}
         </span>
       </div>
       <button
@@ -273,6 +338,7 @@ export function AiMealScannerSheet({
   const [contextPrompt, setContextPrompt] = useState<string>('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [scanPhase, setScanPhase] = useState<AiProgressPhase | null>(null);
+  const [scanStartedAt, setScanStartedAt] = useState<number | null>(null);
   const [scanChunks, setScanChunks] = useState(0);
   const [retryAttempt, setRetryAttempt] = useState(0);
   const [scanError, setScanError] = useState<string | null>(null);
@@ -385,6 +451,7 @@ export function AiMealScannerSheet({
       };
 
       const promise = (async (): Promise<AiDraftItem[]> => {
+        const jobId = newScanJobId();
         const requestBody: { imageDataUrl?: string; contextPrompt?: string } = {
           ...(trimmedImg ? { imageDataUrl: trimmedImg } : {}),
           ...(trimmedPrompt || trimmedImg ? { contextPrompt: trimmedPrompt } : {}),
@@ -408,13 +475,14 @@ export function AiMealScannerSheet({
           }, DEFAULT_CLIENT_SCAN_TIMEOUT_MS);
 
           let res: Response | null = null;
-          let data: { items?: Partial<AiDraftItem>[]; dishes?: Array<{ name?: unknown; quantity?: unknown; unit?: unknown }>; error?: string };
+          let data: { items?: Partial<AiDraftItem>[]; dishes?: Array<{ name?: unknown; quantity?: unknown; unit?: unknown }>; error?: string } = {};
           try {
             res = await fetch('/api/ai/meal-scan', {
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
                 Accept: 'text/event-stream, application/x-ndjson, application/json',
+                'X-Scan-Job-Id': jobId,
               },
               body: JSON.stringify(requestBody),
               signal: attemptController.signal,
@@ -438,12 +506,35 @@ export function AiMealScannerSheet({
             });
           } catch (err: unknown) {
             if (controller.signal.aborted) throw new DOMException('Aborted', 'AbortError');
-            const errStatus =
+            let failure: unknown = err;
+            let errStatus =
               typeof (err as { status?: unknown })?.status === 'number'
                 ? (err as { status: number }).status
                 : res && !res.ok
                   ? res.status
                   : undefined;
+
+            // Connection dropped without an answer: the server is still working on it.
+            let recovered = false;
+            if (errStatus === undefined && !timedOut) {
+              const polled = await pollScanJob(
+                jobId,
+                controller.signal,
+                attemptStartedAt + DEFAULT_CLIENT_SCAN_TIMEOUT_MS,
+                updateProgress
+              );
+              if (polled.kind === 'done') {
+                data = (polled.data ?? {}) as typeof data;
+                recovered = true;
+              } else if (polled.kind === 'error') {
+                errStatus = polled.status;
+                failure = new Error(polled.message);
+              } else if (polled.kind === 'timeout') {
+                timedOut = true;
+              }
+            }
+            if (!recovered) {
+            const err = failure;
 
             if (errStatus === 401) {
               useLoggerStore.getState().setSyncAuthLocked(true);
@@ -478,6 +569,7 @@ export function AiMealScannerSheet({
               continue;
             }
             throw err instanceof Error ? err : new Error('Network error while scanning meal. Please try again.');
+            }
           } finally {
             clearTimeout(timeoutId);
             controller.signal.removeEventListener('abort', onOuterAbort);
@@ -665,6 +757,7 @@ export function AiMealScannerSheet({
 
     const requestId = ++analyzeRequestIdRef.current;
     setIsAnalyzing(true);
+    setScanStartedAt(Date.now());
     setScanPhase('connecting');
     setScanChunks(0);
     setScanError(null);
@@ -875,7 +968,12 @@ export function AiMealScannerSheet({
         )}
       </button>
       {isAnalyzing ? (
-        <MealScanProgressPill phase={scanPhase} chunks={scanChunks} onCancel={handleCancelScan} />
+        <MealScanProgressPill
+          phase={scanPhase}
+          chunks={scanChunks}
+          onCancel={handleCancelScan}
+          startedAt={scanStartedAt}
+        />
       ) : null}
     </>
   );

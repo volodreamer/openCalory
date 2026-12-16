@@ -995,6 +995,46 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
+  test('recovers the result from the server job when the connection drops mid-scan', async () => {
+    let getCalls = 0;
+    const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/ai/meal-scan?job=')) {
+        getCalls += 1;
+        if (getCalls === 1) {
+          return new Response(JSON.stringify({ state: 'pending', phase: 'provider_connected' }), { status: 202 });
+        }
+        return new Response(
+          JSON.stringify({
+            state: 'done',
+            result: { items: [{ name: 'Recovered Chicken', grams: 150, per100g: { calories: 165, protein: 31, carbs: 0, fat: 3.6, fiber: 0 } }] },
+          }),
+          { status: 200 }
+        );
+      }
+      if (url.includes('/api/ai/meal-scan')) {
+        expect((init?.headers as Record<string, string>)['X-Scan-Job-Id']).toMatch(/.{8,}/);
+        throw new TypeError('Load failed');
+      }
+      return new Response(null, { status: 404 });
+    });
+
+    render(<AiMealScannerSheet open date="2026-11-14" mealSlot="lunch" onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: /describe meal/i }));
+    fireEvent.change(screen.getByPlaceholderText(/2 boiled eggs, 150g white rice/i), {
+      target: { value: '150g grilled chicken' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyze meal/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Recovered Chicken')).toBeInTheDocument();
+    });
+    // One POST, then polling; no second model call.
+    const posts = fetchSpy.mock.calls.filter(([, i]) => (i as RequestInit | undefined)?.method === 'POST');
+    expect(posts).toHaveLength(1);
+    expect(getCalls).toBe(2);
+  });
+
   test('streams live SSE progress phases and chunk count while keeping submit disabled, then transitions to review items', async () => {
     const encoder = new TextEncoder();
     let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
