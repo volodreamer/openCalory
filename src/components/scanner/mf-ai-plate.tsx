@@ -1,21 +1,23 @@
 'use client';
 
-import React, { useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUp, ChevronDown, Flame, Loader2, Send, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, Flame, Loader2, Minus, Send, X } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { aggregateDailySummary, type DailySummary, type MacroMetric } from '@/lib/nutrition/daily-summary';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
 import { EASE_EXPRESSIVE, isTestEnvironment, triggerHaptic } from '@/lib/motion';
 import {
-  dishGrams, dishSnapshot, fmtAmount, groupPlate, itemMeasure, itemSnapshot, plateEntries, scaleDish, setItemAmount,
-  type PlateDish,
+  currentUnit, dishGrams, dishSnapshot, dishUnitOptions, fmtAmount, groupPlate, itemMeasure, itemSnapshot, parseAmount,
+  plateEntries, setDishAmount, setItemUnitAmount, unitOptions,
+  type UnitOption,
 } from '@/lib/ai/plate';
+import { MfAmountKeypad } from './mf-amount-keypad';
 import { foodEmoji } from '@/components/log/mf-hourly-timeline';
 import { NutrientBreakdown } from '@/components/log/nutrient-breakdown';
-import { MfPickerPanel, MfTimeSheet } from '@/components/log/mf-pickers';
+import { MfTimeSheet } from '@/components/log/mf-pickers';
 import type { AiDraftItem } from '@/stores/logger-store';
 import type { FoodLogEntry, UserGoals } from '@/types/nutrition';
 
@@ -39,7 +41,14 @@ export interface MfAiPlateProps {
   refine: { value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean; error: string | null };
 }
 
-type EditTarget = { kind: 'dish'; dish: PlateDish } | { kind: 'item'; item: AiDraftItem } | null;
+type EditTarget = { kind: 'dish'; key: string } | { kind: 'item'; key: string };
+interface EditState {
+  target: EditTarget;
+  options: UnitOption[];
+  unit: UnitOption;
+  text: string;
+  fresh: boolean;
+}
 
 function MacroLine({ s, grams }: { s: FoodLogEntry['nutritionSnapshot']; grams: number }) {
   return (
@@ -54,23 +63,108 @@ function MacroLine({ s, grams }: { s: FoodLogEntry['nutritionSnapshot']; grams: 
   );
 }
 
-function AmountBox({ amount, unit, label, onClick }: { amount: number; unit: string; label: string; onClick: () => void }) {
+function AmountBox({ amount, unit, label, onClick, editing }: {
+  amount: number; unit: string; label: string; onClick: () => void;
+  editing?: { text: string; fresh: boolean; unit: string } | null;
+}) {
   return (
     <button
       type="button"
       onClick={() => { triggerHaptic(6); onClick(); }}
       aria-label={label}
-      className="w-[88px] h-[39.5px] shrink-0 rounded-[8px] bg-[#383838] flex flex-col items-center justify-center leading-none"
+      aria-pressed={!!editing}
+      className={`w-[88px] h-[39.5px] shrink-0 rounded-[8px] flex flex-col items-center justify-center leading-none ${
+        editing ? 'bg-[#141414] outline outline-2 outline-white' : 'bg-[#383838]'
+      }`}
     >
-      <span className="text-[13.6px] text-white tabular-nums">{fmtAmount(amount)}</span>
-      <span className="text-[11.2px] text-[#9a9a9a] mt-[3px] max-w-[80px] truncate">{unit}</span>
+      {editing ? (
+        <span className="text-[13.6px] text-white tabular-nums whitespace-pre" data-testid="amount-edit-text">
+          <span className={editing.fresh && editing.text ? 'bg-[#2f5f8f]' : ''}>{editing.text}</span>
+          {!editing.fresh && <span className="inline-block w-px h-[13px] -mb-[2px] ml-px bg-white motion-safe:animate-pulse" aria-hidden="true" />}
+        </span>
+      ) : (
+        <span className="text-[13.6px] text-white tabular-nums">{fmtAmount(amount)}</span>
+      )}
+      <span className="text-[11.2px] text-[#9a9a9a] mt-[3px] max-w-[80px] truncate">{editing ? editing.unit : unit}</span>
     </button>
   );
 }
 
-function Row({ emoji, name, s, grams, amount, unit, label, onAmount, indent }: {
+const SWIPE_OPEN = 88;
+
+/** Swipe a row left to reveal MacroFactor's red remove button. */
+function SwipeRow({ id, openId, setOpenId, onRemove, label, children }: {
+  id: string; openId: string | null; setOpenId: (id: string | null) => void; onRemove: () => void; label: string;
+  children: React.ReactNode;
+}) {
+  const open = openId === id;
+  const [dx, setDx] = useState<number | null>(null);
+  const start = useRef<{ x: number; y: number; base: number; horiz: boolean | null } | null>(null);
+  const moved = useRef(false);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    start.current = { x: e.clientX, y: e.clientY, base: open ? -SWIPE_OPEN : 0, horiz: null };
+    moved.current = false;
+  };
+  const onPointerMove = (e: React.PointerEvent) => {
+    const st = start.current;
+    if (!st) return;
+    const mx = e.clientX - st.x, my = e.clientY - st.y;
+    if (st.horiz === null) {
+      if (Math.abs(mx) < 8 && Math.abs(my) < 8) return;
+      st.horiz = Math.abs(mx) > Math.abs(my);
+      if (!st.horiz) { start.current = null; return; }
+    }
+    moved.current = true;
+    setDx(Math.max(-SWIPE_OPEN - 24, Math.min(0, st.base + mx)));
+  };
+  const onPointerUp = () => {
+    const st = start.current;
+    start.current = null;
+    if (!st || !st.horiz || dx === null) { setDx(null); return; }
+    const willOpen = dx < -SWIPE_OPEN / 2;
+    if (willOpen && !open) triggerHaptic(8);
+    setOpenId(willOpen ? id : open ? null : openId);
+    setDx(null);
+  };
+
+  const x = dx ?? (open ? -SWIPE_OPEN : 0);
+  return (
+    <div className="relative overflow-hidden" data-testid="swipe-row">
+      <div className="absolute inset-y-0 right-0 flex items-center justify-center bg-black" style={{ width: Math.max(0, -x) }} aria-hidden={!open}>
+        <button
+          type="button"
+          tabIndex={open ? 0 : -1}
+          onClick={() => { triggerHaptic(12); onRemove(); setOpenId(null); }}
+          aria-label={`Remove ${label}`}
+          className="w-[52px] h-[52px] rounded-full bg-[#b23a3f] flex items-center justify-center shrink-0"
+          style={{ opacity: Math.min(1, -x / SWIPE_OPEN) }}
+        >
+          <Minus className="w-6 h-6 text-white" aria-hidden="true" />
+        </button>
+      </div>
+      <div
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerUp}
+        onClickCapture={(e) => {
+          if (moved.current) { e.stopPropagation(); e.preventDefault(); moved.current = false; return; }
+          if (open) { e.stopPropagation(); e.preventDefault(); setOpenId(null); }
+        }}
+        className={`relative bg-[#1f1f1f] touch-pan-y ${dx === null ? 'transition-transform duration-200' : ''}`}
+        style={{ transform: `translateX(${x}px)` }}
+      >
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function Row({ emoji, name, s, grams, amount, unit, label, onAmount, indent, editing }: {
   emoji: string; name: string; s: FoodLogEntry['nutritionSnapshot']; grams: number; amount: number; unit: string; label: string;
-  onAmount: () => void; indent?: boolean;
+  onAmount: () => void; indent?: boolean; editing?: { text: string; fresh: boolean; unit: string } | null;
 }) {
   return (
     <div className={`flex items-center gap-0 py-[14.5px] pr-[12.3px] ${indent ? 'pl-0' : 'pl-0'}`}>
@@ -79,7 +173,7 @@ function Row({ emoji, name, s, grams, amount, unit, label, onAmount, indent }: {
         <span className="block text-[12.8px] leading-[16px] font-medium text-white line-clamp-2">{name}</span>
         <MacroLine s={s} grams={grams} />
       </div>
-      <AmountBox amount={amount} unit={unit} label={label} onClick={onAmount} />
+      <AmountBox amount={amount} unit={unit} label={label} onClick={onAmount} editing={editing} />
     </div>
   );
 }
@@ -114,8 +208,8 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [mode, setMode] = useState<'plate' | 'day'>('plate');
   const [showAll, setShowAll] = useState(true);
-  const [edit, setEdit] = useState<EditTarget>(null);
-  const [editText, setEditText] = useState('');
+  const [edit, setEdit] = useState<EditState | null>(null);
+  const [swipeOpen, setSwipeOpen] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const dishes = useMemo(() => groupPlate(items), [items]);
@@ -136,32 +230,60 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
   // Like MacroFactor, the pill names the hour; the wheel still sets minutes.
   const timeLabel = `${time.hour % 12 === 0 ? 12 : time.hour % 12} ${time.hour < 12 ? 'AM' : 'PM'}`;
 
+  /** Applies keypad text and unit to the plate; returns the new items. */
+  const commit = (e: EditState | null, base = items): AiDraftItem[] => {
+    if (!e) return base;
+    const v = parseAmount(e.text);
+    if (!(v > 0)) return base;
+    if (e.target.kind === 'item') return setItemUnitAmount(base, e.target.key, v, e.unit);
+    const dish = groupPlate(base).find((d) => d.key === e.target.key);
+    return dish ? setDishAmount(base, dish, v, e.unit) : base;
+  };
   const openEdit = (t: EditTarget) => {
-    if (!t) return;
-    const amount = t.kind === 'dish' ? t.dish.quantity : itemMeasure(t.item).amount;
-    setEditText(fmtAmount(amount));
-    setEdit(t);
+    setSwipeOpen(null);
+    // Tapping another box first saves the one being edited.
+    const base = edit ? commit(edit) : items;
+    if (edit && base !== items) onItemsChange(base);
+    if (t.kind === 'item') {
+      const it = base.find((i) => i.id === t.key);
+      if (!it) return;
+      const options = unitOptions(it);
+      setEdit({ target: t, options, unit: currentUnit(it, options), text: fmtAmount(itemMeasure(it).amount), fresh: true });
+    } else {
+      const d = groupPlate(base).find((x) => x.key === t.key);
+      if (!d) return;
+      const options = dishUnitOptions(d);
+      const unit = options.find((o) => o.unit === d.unit) ?? { unit: d.unit, grams: dishGrams(d) / (d.quantity || 1) };
+      setEdit({ target: t, options, unit, text: fmtAmount(d.quantity), fresh: true });
+    }
   };
   const applyEdit = () => {
-    if (!edit) return;
-    const v = Number(editText.replace(',', '.'));
-    if (v > 0) onItemsChange(edit.kind === 'dish' ? scaleDish(items, edit.dish, v) : setItemAmount(items, edit.item.id, v));
+    const next = commit(edit);
+    if (next !== items) onItemsChange(next);
     setEdit(null);
   };
-  const removeEdit = () => {
-    if (!edit) return;
-    const ids = new Set(edit.kind === 'dish' ? edit.dish.items.map((i) => i.id) : [edit.item.id]);
-    onItemsChange(items.filter((i) => !ids.has(i.id)));
-    setEdit(null);
+  const removeIds = (ids: string[]) => {
+    const drop = new Set(ids);
+    onItemsChange(items.filter((i) => !drop.has(i.id)));
+    if (edit && (drop.has(edit.target.key) || edit.target.kind === 'dish')) setEdit(null);
   };
+  const editingFor = (kind: EditTarget['kind'], key: string) =>
+    edit && edit.target.kind === kind && edit.target.key === key ? { text: edit.text, fresh: edit.fresh, unit: edit.unit.unit } : null;
 
-  const log = async () => {
-    if (busy || entries.length === 0) return;
+  // Keep the box being edited above the keypad.
+  useEffect(() => {
+    if (!edit) return;
+    const el = scrollRef.current?.querySelector<HTMLElement>('[aria-pressed="true"][aria-label^="Amount of"]');
+    el?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+  }, [edit?.target.key]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const log = async (finalEntries = entries) => {
+    if (busy || finalEntries.length === 0) return;
     setBusy(true);
     try {
-      await db.foodLogs.bulkAdd(entries);
+      await db.foodLogs.bulkAdd(finalEntries);
       triggerHaptic(14);
-      onLogged(entries);
+      onLogged(finalEntries);
     } catch (err) {
       console.error('Failed to log the plate:', err);
       setBusy(false);
@@ -201,7 +323,7 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
         </div>
       </div>
 
-      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain pb-[calc(7rem+env(safe-area-inset-bottom))]">
+      <div ref={scrollRef} className={`flex-1 min-h-0 overflow-y-auto overscroll-contain ${edit ? 'pb-[360px]' : 'pb-[calc(7rem+env(safe-area-inset-bottom))]'}`}>
         <h2 className="px-4 mt-[26px] mb-[18px] text-[20.8px] font-semibold text-white">AI Plate</h2>
         <div className="mx-4 space-y-3">
           {dishes.map((d) => {
@@ -209,16 +331,25 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
             const multi = d.items.length > 1 || !!d.items[0]?.dish;
             return (
               <div key={d.key} className="rounded-[12px] bg-[#1f1f1f] overflow-hidden" data-testid="ai-plate-dish">
-                <Row
-                  emoji={foodEmoji(d.name)}
-                  name={d.name}
-                  s={dishSnapshot(d)}
-                  grams={dishGrams(d)}
-                  amount={d.quantity}
-                  unit={d.unit}
-                  label={`Amount of ${d.name}`}
-                  onAmount={() => openEdit(d.items.length === 1 && !d.items[0].dish ? { kind: 'item', item: d.items[0] } : { kind: 'dish', dish: d })}
-                />
+                {(() => {
+                  const solo = d.items.length === 1 && !d.items[0].dish;
+                  const target: EditTarget = solo ? { kind: 'item', key: d.items[0].id } : { kind: 'dish', key: d.key };
+                  return (
+                    <SwipeRow id={`dish:${d.key}`} openId={swipeOpen} setOpenId={setSwipeOpen} label={d.name} onRemove={() => removeIds(d.items.map((i) => i.id))}>
+                      <Row
+                        emoji={foodEmoji(d.name)}
+                        name={d.name}
+                        s={dishSnapshot(d)}
+                        grams={dishGrams(d)}
+                        amount={d.quantity}
+                        unit={d.unit}
+                        label={`Amount of ${d.name}`}
+                        editing={editingFor(target.kind, target.key)}
+                        onAmount={() => openEdit(target)}
+                      />
+                    </SwipeRow>
+                  );
+                })()}
                 {multi && (
                   <>
                     <button
@@ -235,11 +366,13 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
                         {d.items.map((it, i) => {
                           const m = itemMeasure(it);
                           return (
-                            <div key={it.id} className={i > 0 ? 'ml-[64px] border-t border-[#333]' : 'ml-[64px]'}>
-                              <div className="-ml-[64px]">
-                                <Row emoji={foodEmoji(it.name)} name={it.name} s={itemSnapshot(it)} grams={it.grams} amount={m.amount} unit={m.unit} label={`Amount of ${it.name}`} onAmount={() => openEdit({ kind: 'item', item: it })} />
+                            <SwipeRow key={it.id} id={`item:${it.id}`} openId={swipeOpen} setOpenId={setSwipeOpen} label={it.name} onRemove={() => removeIds([it.id])}>
+                              <div className={i > 0 ? 'ml-[64px] border-t border-[#333]' : 'ml-[64px]'}>
+                                <div className="-ml-[64px]">
+                                  <Row emoji={foodEmoji(it.name)} name={it.name} s={itemSnapshot(it)} grams={it.grams} amount={m.amount} unit={m.unit} label={`Amount of ${it.name}`} editing={editingFor('item', it.id)} onAmount={() => openEdit({ kind: 'item', key: it.id })} />
+                                </div>
                               </div>
-                            </div>
+                            </SwipeRow>
                           );
                         })}
                       </div>
@@ -292,42 +425,33 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
         </label>
       </div>
 
-      <button
+      {!edit && <button
         type="button"
         onClick={() => void log()}
         disabled={busy || entries.length === 0}
         className="fixed right-4 bottom-[calc(1.25rem+env(safe-area-inset-bottom))] z-[61] h-[48px] px-[16px] rounded-full bg-white text-black text-[15px] shadow-[0_6px_24px_rgba(0,0,0,0.45)] disabled:opacity-60"
       >
         {busy ? 'Logging…' : 'Log Foods'}
-      </button>
+      </button>}
 
       <MfTimeSheet open={timeOpen} initial={time} onClose={() => setTimeOpen(false)} onDone={(hour, minute) => { setTime({ hour, minute }); setTimeOpen(false); }} />
-      <MfPickerPanel open={edit !== null} label="Change amount" onClose={() => setEdit(null)}>
-        {edit && (
-          <div className="px-4">
-            <div className="text-[17px] text-white mb-3 truncate">{edit.kind === 'dish' ? edit.dish.name : edit.item.name}</div>
-            <label className="h-[50px] rounded-[10px] bg-[#383838] flex items-center px-4 gap-3">
-              <span className="sr-only">Amount</span>
-              <input
-                autoFocus
-                inputMode="decimal"
-                value={editText}
-                onChange={(e) => setEditText(e.target.value)}
-                onKeyDown={(e) => { if (e.key === 'Enter') applyEdit(); }}
-                aria-label="Amount"
-                className="flex-1 min-w-0 bg-transparent text-[17px] text-white outline-none tabular-nums"
-              />
-              <span className="text-[16px] text-[#9a9a9a]">{edit.kind === 'dish' ? edit.dish.unit : itemMeasure(edit.item).unit}</span>
-            </label>
-            <div className="pt-4 space-y-1">
-              <button type="button" onClick={applyEdit} className="w-full h-[55px] rounded-[10px] bg-white text-black text-[17px]">Done</button>
-              <button type="button" onClick={removeEdit} className="w-full h-[50px] text-[17px] text-[#e2607f]">
-                {edit.kind === 'dish' ? 'Remove Dish' : 'Remove Ingredient'}
-              </button>
-            </div>
-          </div>
-        )}
-      </MfPickerPanel>
+      {edit && (
+        <MfAmountKeypad
+          text={edit.text}
+          fresh={edit.fresh}
+          onText={(text, fresh) => setEdit((e) => (e ? { ...e, text, fresh } : e))}
+          options={edit.options}
+          unit={edit.unit.unit}
+          onUnit={(unit) => setEdit((e) => (e ? { ...e, unit, fresh: false } : e))}
+          onDone={applyEdit}
+          onLog={() => {
+            const next = commit(edit);
+            setEdit(null);
+            if (next !== items) onItemsChange(next);
+            void log(plateEntries(groupPlate(next), date, stamp, mealSlot));
+          }}
+        />
+      )}
     </motion.div>
   );
 }

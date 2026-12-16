@@ -56,3 +56,35 @@ describe('AI plate', () => {
     expect(refined[1].dish?.name).toBe('Philadelphia Salmon Roll');
   });
 });
+
+describe('amount keypad helpers', () => {
+  it('parses decimals, commas and fractions', async () => {
+    const { parseAmount } = await import('../plate');
+    expect(parseAmount('2')).toBe(2);
+    expect(parseAmount('0,5')).toBe(0.5);
+    expect(parseAmount('3/4')).toBe(0.75);
+    expect(parseAmount('1 1/2')).toBe(1.5);
+    expect(parseAmount('1.')).toBe(1);
+    expect(parseAmount('')).toBeNaN();
+    expect(parseAmount('1/')).toBeNaN();
+  });
+
+  it('orders units g, oz, own measures (AI pick marked), volume by density, lb', async () => {
+    const { unitOptions, setItemUnitAmount } = await import('../plate');
+    const bread = {
+      id: 'b', name: 'Bread', grams: 30, per100g: { calories: 265, protein: 9, carbs: 49, fat: 3, fiber: 3 },
+      verifiedSource: null, household: { unit: 'slice', grams: 30 }, aiUnit: { unit: 'slice', grams: 30 },
+      measures: [{ unit: 'thin slice', grams: 20 }, { unit: 'large slice', grams: 40 }, { unit: 'g', grams: 1 }], gPerMl: 0.25,
+    };
+    const opts = unitOptions(bread);
+    expect(opts.map((o) => o.unit)).toEqual(['g', 'oz', 'large slice', 'slice', 'thin slice', 'tbsp', 'tsp', 'fl oz', 'cup', 'ml', 'lb']);
+    expect(opts.find((o) => o.unit === 'slice')?.ai).toBe(true);
+    expect(opts.find((o) => o.unit === 'cup')?.grams).toBeCloseTo(236.588 * 0.25);
+    const [two] = setItemUnitAmount([bread], 'b', 2, opts.find((o) => o.unit === 'large slice')!);
+    expect(two.grams).toBe(80);
+    expect(two.household).toEqual({ unit: 'large slice', grams: 40 });
+    const [grams] = setItemUnitAmount([bread], 'b', 50, opts[0]);
+    expect(grams.grams).toBe(50);
+    expect(grams.household).toBeUndefined();
+  });
+});

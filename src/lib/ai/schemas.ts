@@ -159,6 +159,15 @@ export const AiMealItemSchema = z.preprocess(
     /** Kitchen measure matching grams, e.g. 0.5 cup or 4 slices. */
     amount: z.number().positive().nullable().optional().catch(undefined).transform((v) => v ?? undefined),
     unit: z.string().trim().min(1).max(24).nullable().optional().catch(undefined).transform((v) => v ?? undefined),
+    /** Other ways to measure this food, e.g. [{ unit: 'large slice', grams: 38 }]. */
+    measures: z
+      .array(z.object({ unit: z.string().trim().min(1).max(40), grams: z.number().positive() }).nullable().catch(null))
+      .nullable()
+      .optional()
+      .catch(undefined)
+      .transform((v) => (v ? v.filter((m): m is { unit: string; grams: number } => m !== null).slice(0, 12) : undefined)),
+    /** Grams per millilitre, for cup / tbsp / ml measures. */
+    gPerMl: z.number().positive().max(5).nullable().optional().catch(undefined).transform((v) => v ?? undefined),
   })
 );
 
