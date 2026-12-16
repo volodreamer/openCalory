@@ -291,7 +291,8 @@ export function AiMealScannerSheet({
   const [isSubmittingLog, setIsSubmittingLog] = useState(false);
   const [draftRevision, setDraftRevision] = useState(0);
 
-  const shouldSpeculate = enableSpeculativeScan ?? process.env.NODE_ENV !== 'test';
+  // The plate flow scans as soon as a photo is picked, so background scans would only spend quota.
+  const shouldSpeculate = enableSpeculativeScan ?? (!plateView && process.env.NODE_ENV !== 'test');
   const scanCacheRef = useRef<Map<string, AiDraftItem[]>>(new Map());
   const analyzeRequestIdRef = useRef(0);
   const inFlightScanRef = useRef<{

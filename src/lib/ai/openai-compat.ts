@@ -41,6 +41,12 @@ const unsupportedStreamModels = new Set<string>();
 const inFlightRequests = new Map<string, Promise<string>>();
 const responseCache = new Map<string, { value: string; expiresAt: number }>();
 const candidateHealthCache = new Map<string, { healthy: boolean; expiresAt: number }>();
+/**
+ * Models that just failed (rate limit, overload, error) wait at the back of the queue for a while,
+ * so every scan doesn't spend seconds on a model that is down before reaching one that works.
+ */
+const COOLDOWN_MS = 15 * 60 * 1000;
+const candidateCooldown = new Map<string, number>();
 
 let cachedCustomHeadersRaw: string | undefined;
 let cachedCustomHeadersParsed: Record<string, string> = {};
@@ -52,6 +58,7 @@ export function clearAiRuntimeCaches(): void {
   inFlightRequests.clear();
   responseCache.clear();
   candidateHealthCache.clear();
+  candidateCooldown.clear();
 }
 
 export function sanitizeError(message: string, apiKeyOrKeys?: string | string[], customHeaders?: Record<string, string>): string {
@@ -555,7 +562,15 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
     const k = getCandidateHealthKey(endpoint, c);
     if (!seenKeys.has(k)) { seenKeys.add(k); uniqueOrdered.push(c); }
   };
-  selected.forEach(addCandidate);
+  if (shouldPing) {
+    selected.forEach(addCandidate);
+  } else {
+    // Keep the configured order, but try models that failed in the last 15 minutes last.
+    const now = Date.now();
+    const cooling = (c: AiCandidate) => (candidateCooldown.get(getCandidateHealthKey(endpoint, c)) ?? 0) > now;
+    selected.filter((c) => !cooling(c)).forEach(addCandidate);
+    selected.filter(cooling).forEach(addCandidate);
+  }
   if (shouldPing) {
     const now = Date.now();
     for (const c of config.candidates) {
@@ -574,10 +589,12 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
     try {
       const content = await executeCandidateCompletion(endpoint, candidate, config, messages, options, i === uniqueOrdered.length - 1, requestDeadlineAt);
       setCandidateHealth(endpoint, candidate, true);
+      candidateCooldown.delete(getCandidateHealthKey(endpoint, candidate));
       return { content, model: candidate.model, keyIndex: candidate.keyIndex };
     } catch (err) {
       if (options?.signal?.aborted) throw err instanceof AiServiceError ? err : new AiServiceError('AI completion request aborted', 499);
       setCandidateHealth(endpoint, candidate, false);
+      candidateCooldown.set(getCandidateHealthKey(endpoint, candidate), Date.now() + COOLDOWN_MS);
       lastError = err instanceof AiServiceError
         ? err
         : new AiServiceError(`AI completion request failed: ${sanitizeError(err instanceof Error ? err.message : String(err), config.apiKeys, config.customHeaders)}`, 502);

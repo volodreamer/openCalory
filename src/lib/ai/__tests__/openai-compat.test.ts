@@ -545,6 +545,27 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
     delete process.env.AI_SKIP_FALLBACK_PING;
   });
 
+  it('tries a model that just failed last on the next request', async () => {
+    process.env.AI_BASE_URL = 'https://cooldown-test.local/v1';
+    process.env.AI_API_KEY = 'sk-test';
+    process.env.AI_MODEL = 'model-a';
+    process.env.AI_FALLBACK_MODELS = 'model-b';
+    process.env.AI_SKIP_FALLBACK_PING = 'true';
+    const models: string[] = [];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      models.push(body.model);
+      if (body.model === 'model-a') return { ok: false, status: 429, headers: new Headers(), text: async () => 'quota' };
+      return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"items":[]}' } }] }) };
+    }));
+    await callVisionChatCompletion([{ role: 'user', content: 'scan 1' }], { noRetry: true });
+    await callVisionChatCompletion([{ role: 'user', content: 'scan 2' }], { noRetry: true });
+    // Scan 1 hits model-a (rate limited) then model-b; scan 2 goes straight to model-b.
+    expect(models).toEqual(['model-a', 'model-b', 'model-b']);
+    delete process.env.AI_FALLBACK_MODELS;
+    delete process.env.AI_SKIP_FALLBACK_PING;
+  });
+
   it('deduplicates concurrent identical requests and serves cached responses when enableCache is true', async () => {
     process.env.AI_BASE_URL = 'https://cache-test.local/v1';
     process.env.AI_API_KEY = 'sk-test';
