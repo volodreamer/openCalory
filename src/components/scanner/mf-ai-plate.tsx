@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } fro
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { ArrowUp, ChevronDown, Flame, Loader2, Minus, Plus, Send, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, Flame, Loader2, Minus, Send, X } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { aggregateDailySummary, type DailySummary, type MacroMetric } from '@/lib/nutrition/daily-summary';
 import { DEFAULT_RDA_MICROS, resolveGoalsForDate } from '@/lib/nutrition/goals';
@@ -39,8 +39,6 @@ export interface MfAiPlateProps {
   onLogged: (entries: FoodLogEntry[]) => void;
   onClose: () => void;
   refine: { value: string; onChange: (v: string) => void; onSubmit: () => void; busy: boolean; error: string | null };
-  /** Estimates a food the AI missed and appends it to the plate. Resolves true on success. */
-  addFood?: { onSubmit: (text: string) => Promise<boolean>; busy: boolean; error: string | null };
 }
 
 type EditTarget = { kind: 'dish'; key: string } | { kind: 'item'; key: string };
@@ -89,48 +87,6 @@ function AmountBox({ amount, unit, label, onClick, editing }: {
       )}
       <span className="text-[11.2px] text-[#9a9a9a] mt-[3px] max-w-[80px] truncate">{editing ? editing.unit : unit}</span>
     </button>
-  );
-}
-
-/** "+ Add Food": describe what the AI missed; only that gets estimated and added. */
-function AddFoodRow({ addFood }: { addFood: NonNullable<MfAiPlateProps['addFood']> }) {
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState('');
-  const submit = async () => {
-    const t = text.trim();
-    if (!t || addFood.busy) return;
-    if (await addFood.onSubmit(t)) { setText(''); setOpen(false); }
-  };
-  return (
-    <div className="mx-4 mt-2 rounded-[12px] bg-[#1f1f1f] overflow-hidden" data-testid="ai-plate-add">
-      {!open ? (
-        <button
-          type="button"
-          onClick={() => { triggerHaptic(6); setOpen(true); }}
-          className="w-full h-[52px] px-4 flex items-center gap-3 text-[14.4px] text-white"
-        >
-          <Plus className="w-5 h-5" aria-hidden="true" />
-          Add Food
-        </button>
-      ) : (
-        <form className="p-[10px] flex gap-2" onSubmit={(e) => { e.preventDefault(); void submit(); }}>
-          <input
-            autoFocus
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-            disabled={addFood.busy}
-            placeholder="What's missing? e.g. 1 tbsp olive oil"
-            aria-label="Food to add"
-            className="flex-1 min-w-0 h-11 rounded-full bg-[#2a2a2a] px-4 text-[15px] text-white placeholder:text-[#7a7a7a] outline-none disabled:opacity-60"
-          />
-          <button type="submit" disabled={!text.trim() || addFood.busy} aria-label="Add to plate" className="w-11 h-11 rounded-full bg-white text-black flex items-center justify-center disabled:opacity-40">
-            {addFood.busy ? <Loader2 className="w-[18px] h-[18px] motion-safe:animate-spin" aria-hidden="true" /> : <Plus className="w-5 h-5" aria-hidden="true" />}
-          </button>
-        </form>
-      )}
-      {addFood.busy && <p className="px-4 pb-3 text-[12.5px] text-[#9a9a9a]" role="status">Estimating… this keeps going if you lock your phone.</p>}
-      {addFood.error && <p role="alert" className="px-4 pb-3 text-[13px] text-[#e2607f]">{addFood.error}</p>}
-    </div>
   );
 }
 
@@ -245,7 +201,7 @@ export function MfAiPlate(props: MfAiPlateProps) {
   return createPortal(<PlateBody {...props} />, document.body);
 }
 
-function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, onClose, refine, addFood }: MfAiPlateProps) {
+function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, onClose, refine }: MfAiPlateProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [time, setTime] = useState(() => { const d = new Date(createdAt); return { hour: d.getHours(), minute: d.getMinutes() }; });
   const [timeOpen, setTimeOpen] = useState(false);
@@ -427,14 +383,13 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
             );
           })}
         </div>
-        {addFood && <AddFoodRow addFood={addFood} />}
         <p className="px-4 mt-[14px] text-[11.5px] text-[#9a9a9a]">OpenFactor AI can make mistakes, so always verify its results.</p>
 
         <form className="mx-4 mt-4 flex gap-2" onSubmit={(e) => { e.preventDefault(); refine.onSubmit(); }}>
           <input
             value={refine.value}
             onChange={(e) => refine.onChange(e.target.value)}
-            placeholder="Tell AI what to change…"
+            placeholder="Add a food or tell AI what to change…"
             aria-label="Tell AI what to change"
             className="flex-1 min-w-0 h-11 rounded-full bg-[#2a2a2a] px-4 text-[15px] text-white placeholder:text-[#7a7a7a] outline-none"
           />
