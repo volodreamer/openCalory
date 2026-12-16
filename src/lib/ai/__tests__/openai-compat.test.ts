@@ -14,6 +14,8 @@ import {
   callVisionChatCompletionWithMeta,
   clearAiRuntimeCaches,
   AiServiceError,
+  cooldownMsFor,
+  nextPacificMidnight,
 } from '../openai-compat';
 import * as openaiCompat from '../openai-compat';
 import * as serverDiagnostics from '@/lib/server-diagnostics';
@@ -541,6 +543,39 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
     const out = await callVisionChatCompletion([{ role: 'user', content: 'bread' }]);
     expect(out).toContain('Bread');
     expect(models).toEqual(['model-a', 'model-b']);
+    delete process.env.AI_FALLBACK_MODELS;
+    delete process.env.AI_SKIP_FALLBACK_PING;
+  });
+
+  it('waits out a per-day quota until the Pacific midnight reset, and a short limit by its retry delay', () => {
+    // 2026-12-16 06:00 Pacific = 14:00 UTC → 18 h to midnight
+    const now = Date.UTC(2026, 11, 16, 14, 0, 0);
+    expect(nextPacificMidnight(now) - now).toBe(18 * 3600 * 1000);
+    const perDay = new AiServiceError('Upstream AI service error (429): Quota exceeded for metric: generate_content_free_tier_requests, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier', 429);
+    expect(cooldownMsFor(perDay, now)).toBe(18 * 3600 * 1000);
+    const perMinute = new AiServiceError('Upstream AI service error (429): quotaId: GenerateRequestsPerMinutePerProjectPerModel, "retryDelay": "33s"', 429);
+    expect(cooldownMsFor(perMinute, now)).toBe(60_000);
+    expect(cooldownMsFor(new AiServiceError('Upstream AI service error (429): retry in 95.2s', 429), now)).toBe(95_200);
+    expect(cooldownMsFor(new AiServiceError('Upstream AI service error (503): The model is overloaded', 502), now)).toBe(10 * 60_000);
+  });
+
+  it('tries a model that just failed last on the next request', async () => {
+    process.env.AI_BASE_URL = 'https://cooldown-test.local/v1';
+    process.env.AI_API_KEY = 'sk-test';
+    process.env.AI_MODEL = 'model-a';
+    process.env.AI_FALLBACK_MODELS = 'model-b';
+    process.env.AI_SKIP_FALLBACK_PING = 'true';
+    const models: string[] = [];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(async (_url: string, init: { body: string }) => {
+      const body = JSON.parse(init.body);
+      models.push(body.model);
+      if (body.model === 'model-a') return { ok: false, status: 429, headers: new Headers(), text: async () => 'quota' };
+      return { ok: true, status: 200, headers: new Headers({ 'content-type': 'application/json' }), json: async () => ({ choices: [{ finish_reason: 'stop', message: { content: '{"items":[]}' } }] }) };
+    }));
+    await callVisionChatCompletion([{ role: 'user', content: 'scan 1' }], { noRetry: true });
+    await callVisionChatCompletion([{ role: 'user', content: 'scan 2' }], { noRetry: true });
+    // Scan 1 hits model-a (rate limited) then model-b; scan 2 goes straight to model-b.
+    expect(models).toEqual(['model-a', 'model-b', 'model-b']);
     delete process.env.AI_FALLBACK_MODELS;
     delete process.env.AI_SKIP_FALLBACK_PING;
   });

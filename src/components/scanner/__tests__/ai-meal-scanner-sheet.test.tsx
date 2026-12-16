@@ -915,7 +915,7 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     expect(refineInput).toHaveValue('Swap to grilled salmon fillet');
   });
 
-  test('retries transient 429/timeout/503 meal scan failures up to 3 total attempts and succeeds on retry', async () => {
+  test('retries a transient meal scan failure once (the server already falls back across models) and succeeds', async () => {
     let attempts = 0;
     const fetchSpy = vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
       const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -927,9 +927,6 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
             status: 429,
             json: async () => ({ error: 'Rate limit exceeded' }),
           } as Response;
-        }
-        if (attempts === 2) {
-          throw new Error('Network timeout');
         }
         return {
           ok: true,
@@ -960,11 +957,11 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     await waitFor(() => {
       expect(screen.getByText('Grilled Chicken')).toBeInTheDocument();
     });
-    expect(attempts).toBe(3);
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    expect(attempts).toBe(2);
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
   });
 
-  test('caps retries at 3 total attempts on persistent 429 quota errors and does not retry 400 errors', async () => {
+  test('caps retries at 2 total attempts on persistent 429 quota errors and does not retry 400 errors', async () => {
     const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValue({
       ok: false,
       status: 429,
@@ -981,8 +978,8 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     await waitFor(() => {
       expect(screen.getByText(/Quota exceeded/i)).toBeInTheDocument();
     });
-    // Bounded to initial attempt + 2 retries = 3 total calls
-    expect(fetchSpy).toHaveBeenCalledTimes(3);
+    // Bounded to the initial attempt + 1 retry
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
 
     fetchSpy.mockClear();
     fetchSpy.mockResolvedValue({

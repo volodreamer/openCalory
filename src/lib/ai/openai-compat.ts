@@ -41,6 +41,40 @@ const unsupportedStreamModels = new Set<string>();
 const inFlightRequests = new Map<string, Promise<string>>();
 const responseCache = new Map<string, { value: string; expiresAt: number }>();
 const candidateHealthCache = new Map<string, { healthy: boolean; expiresAt: number }>();
+/**
+ * Models that just failed (rate limit, overload, error) wait at the back of the queue for a while,
+ * so every scan doesn't spend seconds on a model that is down before reaching one that works.
+ */
+const COOLDOWN_MS = 15 * 60 * 1000;
+const candidateCooldown = new Map<string, number>();
+
+/** Next midnight in Pacific time, when Gemini's per-day quotas reset. */
+export function nextPacificMidnight(now = Date.now()): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(new Date(now));
+  const get = (t: string) => Number(parts.find((p) => p.type === t)?.value ?? 0);
+  const secondsIntoDay = (get('hour') % 24) * 3600 + get('minute') * 60 + get('second');
+  return now + (24 * 3600 - secondsIntoDay) * 1000;
+}
+
+/**
+ * How long to leave a model alone after it failed. Gemini's 429 says which quota ran out:
+ * a per-day one lasts until the Pacific midnight reset; otherwise its retryDelay (at least a minute).
+ * Overloaded (503) and other failures wait 10–15 minutes.
+ */
+export function cooldownMsFor(err: AiServiceError, now = Date.now()): number {
+  const msg = err.message;
+  const upstream = Number(/Upstream AI service error \((\d{3})\)/.exec(msg)?.[1] ?? err.status);
+  if (upstream === 429) {
+    if (/per\s*day|PerDay|daily/i.test(msg)) return Math.max(60_000, nextPacificMidnight(now) - now);
+    const delay = /retry\s*(?:in|Delay)["':\s]*([\d.]+)\s*s/i.exec(msg);
+    if (delay) return Math.max(60_000, Math.ceil(Number(delay[1]) * 1000));
+    return 5 * 60_000;
+  }
+  if (upstream === 503) return 10 * 60_000;
+  return COOLDOWN_MS;
+}
 
 let cachedCustomHeadersRaw: string | undefined;
 let cachedCustomHeadersParsed: Record<string, string> = {};
@@ -52,6 +86,7 @@ export function clearAiRuntimeCaches(): void {
   inFlightRequests.clear();
   responseCache.clear();
   candidateHealthCache.clear();
+  candidateCooldown.clear();
 }
 
 export function sanitizeError(message: string, apiKeyOrKeys?: string | string[], customHeaders?: Record<string, string>): string {
@@ -555,7 +590,15 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
     const k = getCandidateHealthKey(endpoint, c);
     if (!seenKeys.has(k)) { seenKeys.add(k); uniqueOrdered.push(c); }
   };
-  selected.forEach(addCandidate);
+  if (shouldPing) {
+    selected.forEach(addCandidate);
+  } else {
+    // Keep the configured order, but try models that failed in the last 15 minutes last.
+    const now = Date.now();
+    const cooling = (c: AiCandidate) => (candidateCooldown.get(getCandidateHealthKey(endpoint, c)) ?? 0) > now;
+    selected.filter((c) => !cooling(c)).forEach(addCandidate);
+    selected.filter(cooling).forEach(addCandidate);
+  }
   if (shouldPing) {
     const now = Date.now();
     for (const c of config.candidates) {
@@ -574,6 +617,7 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
     try {
       const content = await executeCandidateCompletion(endpoint, candidate, config, messages, options, i === uniqueOrdered.length - 1, requestDeadlineAt);
       setCandidateHealth(endpoint, candidate, true);
+      candidateCooldown.delete(getCandidateHealthKey(endpoint, candidate));
       return { content, model: candidate.model, keyIndex: candidate.keyIndex };
     } catch (err) {
       if (options?.signal?.aborted) throw err instanceof AiServiceError ? err : new AiServiceError('AI completion request aborted', 499);
@@ -581,6 +625,7 @@ export async function callVisionChatCompletionWithMeta(messages: unknown[], opti
       lastError = err instanceof AiServiceError
         ? err
         : new AiServiceError(`AI completion request failed: ${sanitizeError(err instanceof Error ? err.message : String(err), config.apiKeys, config.customHeaders)}`, 502);
+      candidateCooldown.set(getCandidateHealthKey(endpoint, candidate), Date.now() + cooldownMsFor(lastError));
       if (Date.now() >= requestDeadlineAt || (lastError.status === 504 && lastError.message.includes('maximum duration'))) {
         throw lastError;
       }
