@@ -81,6 +81,20 @@ const RETRYABLE_SCAN_STATUSES = new Set([408, 422, 429, 500, 502, 503]);
 // server as a job; the client polls for it instead of starting over.
 const SCAN_JOB_POLL_MS = 2_000;
 
+/**
+ * "add 1 tbsp olive oil", "also had 2 eggs", "+ toast", "додай яйце": the rest is a food the
+ * AI missed. It gets estimated on its own and appended, leaving the plate as edited.
+ */
+const ADD_INTENT =
+  /^\s*(?:\+\s*|(?:add|plus|also(?:\s+(?:had|ate|add))?|i\s+also\s+(?:had|ate)|додай(?:те)?|додати|плюс|ще|також)[\s,:]+)/i;
+
+export function parseAddInstruction(instruction: string): string | null {
+  const m = ADD_INTENT.exec(instruction);
+  if (!m) return null;
+  const rest = instruction.slice(m[0].length).trim();
+  return rest || null;
+}
+
 type ScanJobPoll =
   | { kind: 'done'; data: unknown }
   | { kind: 'error'; status: number; message: string }
@@ -814,15 +828,56 @@ export function AiMealScannerSheet({
       return;
     }
 
+    const toAdd = parseAddInstruction(instruction);
+    if (toAdd) {
+      setIsRefining(true);
+      setRefineError(null);
+      try {
+        const added = await executeMealScan(null, toAdd, false);
+        if (!added.length) throw new Error("Couldn't estimate that. Try describing it differently.");
+        const current = useLoggerStore.getState().aiDraft;
+        if (current) {
+          setAiDraft({ ...current, items: [...current.items, ...added] });
+          setDraftRevision((r) => r + 1);
+        }
+        setRefineInstruction('');
+      } catch (err: unknown) {
+        if (!(err instanceof DOMException && err.name === 'AbortError')) {
+          setRefineError(err instanceof Error ? err.message : 'Failed to add food');
+        }
+      } finally {
+        setIsRefining(false);
+      }
+      return;
+    }
+
     setIsRefining(true);
     setRefineError(null);
     try {
-      const res = await fetch('/api/ai/refine', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: aiDraft.items, instruction, contextPrompt: aiDraft.contextPrompt }),
-      });
-      const data = await res.json().catch(() => ({}));
+      const jobId = newScanJobId();
+      let res: { status: number; ok: boolean };
+      let data: { items?: unknown; error?: string };
+      try {
+        const r = await fetch('/api/ai/refine', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Scan-Job-Id': jobId },
+          body: JSON.stringify({ items: aiDraft.items, instruction, contextPrompt: aiDraft.contextPrompt }),
+        });
+        res = r;
+        data = await r.json().catch(() => ({}));
+      } catch {
+        // Connection dropped (phone locked): the refine keeps running on the server.
+        const polled = await pollScanJob(jobId, new AbortController().signal, Date.now() + DEFAULT_CLIENT_SCAN_TIMEOUT_MS, () => {});
+        if (polled.kind === 'done') {
+          res = { status: 200, ok: true };
+          data = (polled.data ?? {}) as typeof data;
+        } else if (polled.kind === 'error') {
+          res = { status: polled.status, ok: false };
+          data = { error: polled.message };
+        } else {
+          throw new Error('Network error while refining. Please try again.');
+        }
+      }
       if (res.status === 401) {
         useLoggerStore.getState().setSyncAuthLocked(true);
         throw new Error(data.error || 'Sync & AI locked. Enter your passphrase below to unlock and retry.');
@@ -830,7 +885,7 @@ export function AiMealScannerSheet({
       if (!res.ok) throw new Error(data.error || `Refinement failed with status ${res.status}`);
       if (!Array.isArray(data.items)) throw new Error('Invalid response received from refinement service');
 
-      const refinedItems = carryDishes(aiDraft.items, data.items.map((it: Partial<AiDraftItem>) => normalizeDraftItem(it, 'Refined item', true)));
+      const refinedItems = carryDishes(aiDraft.items, (data.items as Partial<AiDraftItem>[]).map((it: Partial<AiDraftItem>) => normalizeDraftItem(it, 'Refined item', true)));
       setAiDraft({ ...aiDraft, items: refinedItems });
       setDraftRevision((r) => r + 1);
       setRefineInstruction('');

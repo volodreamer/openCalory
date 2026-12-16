@@ -389,7 +389,7 @@ function PlateBody({ items, date, mealSlot, createdAt, onItemsChange, onLogged, 
           <input
             value={refine.value}
             onChange={(e) => refine.onChange(e.target.value)}
-            placeholder="Tell AI what to change…"
+            placeholder="Add a food or tell AI what to change…"
             aria-label="Tell AI what to change"
             className="flex-1 min-w-0 h-11 rounded-full bg-[#2a2a2a] px-4 text-[15px] text-white placeholder:text-[#7a7a7a] outline-none"
           />

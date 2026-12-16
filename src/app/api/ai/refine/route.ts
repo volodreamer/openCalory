@@ -5,6 +5,7 @@ import { enrichMealItemsWithStaples } from '@/lib/foods/staples-search';
 import { NO_STORE_HEADERS, requireSyncAuth } from '@/lib/auth/sync-auth';
 import { requireNotServerLocalOnly } from '@/lib/config/server-local-only';
 import { runDiagnosedRoute } from '@/lib/server-diagnostics';
+import { SCAN_JOB_HEADER, isValidJobId, startOrJoinScanJob } from '@/lib/ai/scan-jobs';
 import type { Micronutrients } from '@/types/nutrition';
 
 export const maxDuration = 240;
@@ -104,7 +105,7 @@ async function handlePost(request: Request) {
     .filter(Boolean)
     .join('\n');
 
-  try {
+  const runRefine = async (signal: AbortSignal | undefined) => {
     const rawAiOutput = await callVisionChatCompletion(
       [
         {
@@ -116,7 +117,7 @@ async function handlePost(request: Request) {
         temperature: 0,
         // Gemini counts its thinking against this limit, so leave plenty of room for the reply.
         maxTokens: 8192,
-        signal: request.signal,
+        signal,
       }
     );
 
@@ -132,8 +133,17 @@ async function handlePost(request: Request) {
         },
       };
     });
-    const enrichedItems = await enrichMealItemsWithStaples(mergedItems);
-    return NextResponse.json({ items: enrichedItems }, { status: 200, headers: NO_STORE_HEADERS });
+    return { items: await enrichMealItemsWithStaples(mergedItems) };
+  };
+
+  try {
+    // With a job id the refine runs detached from this request, so a locked phone can
+    // pick the result up later with GET /api/ai/meal-scan?job=<id>.
+    const jobId = request.headers.get(SCAN_JOB_HEADER);
+    const result = isValidJobId(jobId)
+      ? await startOrJoinScanJob(jobId, () => runRefine(undefined)).promise
+      : await runRefine(request.signal);
+    return NextResponse.json(result, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     if (err instanceof AiServiceError) {
       return NextResponse.json(

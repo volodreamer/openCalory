@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useLoggerStore } from '@/stores/logger-store';
 import { db } from '@/lib/db/opencalory-db';
-import { AiMealScannerSheet } from '../ai-meal-scanner-sheet';
+import { AiMealScannerSheet, parseAddInstruction } from '../ai-meal-scanner-sheet';
 
 const PLATE = {
   dishes: [{ name: 'Philadelphia Salmon Roll', quantity: 4, unit: 'pieces' }],
@@ -95,5 +95,48 @@ describe('MacroFactor-style AI plate', () => {
     fireEvent.click(await within(plate).findByRole('button', { name: 'Remove White Rice, Cooked' }));
     await waitFor(() => expect(within(plate).queryByText('White Rice, Cooked')).toBeNull());
     expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
+  });
+
+  test('"add …" in the change field estimates only the new food and appends it', async () => {
+    const EGG = { items: [{ name: 'Egg, Boiled', grams: 100, amount: 2, unit: 'large', per100g: { calories: 155, protein: 13, carbs: 1.1, fat: 11, fiber: 0 } }] };
+    const bodies: string[] = [];
+    vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/ai/meal-scan')) {
+        bodies.push(String(init?.body ?? ''));
+        const body = bodies.length === 1 ? PLATE : EGG;
+        return { ok: true, status: 200, headers: new Headers(), json: async () => body } as Response;
+      }
+      return { ok: false, status: 404 } as Response;
+    });
+    render(<AiMealScannerSheet open date="2026-12-10" mealSlot="log" plateView onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: /describe meal/i }));
+    fireEvent.change(screen.getByPlaceholderText(/2 boiled eggs, 150g white rice/i), { target: { value: 'Philadelphia roll, 4 pieces' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyze meal/i }));
+    const plate = await screen.findByRole('dialog', { name: 'AI Plate' });
+
+    fireEvent.change(within(plate).getByRole('textbox', { name: 'Tell AI what to change' }), { target: { value: 'add 2 boiled eggs' } });
+    fireEvent.click(within(plate).getByRole('button', { name: 'Refine' }));
+
+    expect(await within(plate).findByText('Egg, Boiled')).toBeInTheDocument();
+    expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
+    expect(within(plate).getByRole('button', { name: 'Amount of Egg, Boiled' })).toHaveTextContent('2large');
+    expect(bodies[1]).toContain('2 boiled eggs');
+    expect(bodies[1]).not.toContain('add 2');
+    // The refine endpoint (whole-plate re-estimate) was never called
+    expect(vi.mocked(global.fetch).mock.calls.some(([u]) => String(u).includes('/api/ai/refine'))).toBe(false);
+    expect(within(plate).getByRole('textbox', { name: 'Tell AI what to change' })).toHaveValue('');
+  });
+
+  test('recognises add phrases in English and Ukrainian', () => {
+    expect(parseAddInstruction('add 1 tbsp olive oil')).toBe('1 tbsp olive oil');
+    expect(parseAddInstruction('Also had 2 eggs')).toBe('2 eggs');
+    expect(parseAddInstruction('I also ate a banana')).toBe('a banana');
+    expect(parseAddInstruction('+ toast')).toBe('toast');
+    expect(parseAddInstruction('додай яйце')).toBe('яйце');
+    expect(parseAddInstruction('також кава з молоком')).toBe('кава з молоком');
+    expect(parseAddInstruction('it was brown rice')).toBeNull();
+    expect(parseAddInstruction('additional cheese is wrong')).toBeNull();
+    expect(parseAddInstruction('add')).toBeNull();
   });
 });
