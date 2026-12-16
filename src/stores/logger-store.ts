@@ -31,9 +31,15 @@ export interface AiDraftItem {
   verifiedSource: string | null;
   verifiedFoodId?: string;
   /** The dish as served that this ingredient belongs to (AI plate). */
-  dish?: { id: string; name: string; quantity: number; unit: string };
+  dish?: { id: string; name: string; quantity: number; unit: string; serving?: { unit: string; grams: number } };
   /** Kitchen measure: grams in one unit, e.g. { unit: 'cup', grams: 158 }. */
   household?: { unit: string; grams: number };
+  /** The unit the AI picked (marked in the unit chips). */
+  aiUnit?: { unit: string; grams: number };
+  /** Food-specific measures from the AI, e.g. large slice = 38 g. */
+  measures?: Array<{ unit: string; grams: number }>;
+  /** Density in g/ml, for volume units. */
+  gPerMl?: number;
 }
 
 export interface AiDraft {

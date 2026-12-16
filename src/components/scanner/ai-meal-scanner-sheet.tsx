@@ -192,6 +192,9 @@ function normalizeDraftItem(
     ...(preserveVerified && it.verifiedFoodId ? { verifiedFoodId: it.verifiedFoodId } : {}),
     ...(it.dish ? { dish: { ...it.dish } } : {}),
     ...(it.household ? { household: { ...it.household } } : {}),
+    ...(it.aiUnit ? { aiUnit: { ...it.aiUnit } } : {}),
+    ...(it.measures ? { measures: it.measures.map((m) => ({ ...m })) } : {}),
+    ...(it.gPerMl ? { gPerMl: it.gPerMl } : {}),
   };
 }
 
@@ -202,6 +205,9 @@ function cloneDraftItems(items: AiDraftItem[]): AiDraftItem[] {
     microsPer100g: it.microsPer100g ? { ...it.microsPer100g } : {},
     ...(it.dish ? { dish: { ...it.dish } } : {}),
     ...(it.household ? { household: { ...it.household } } : {}),
+    ...(it.aiUnit ? { aiUnit: { ...it.aiUnit } } : {}),
+    ...(it.measures ? { measures: it.measures.map((m) => ({ ...m })) } : {}),
+    ...(it.gPerMl ? { gPerMl: it.gPerMl } : {}),
   }));
 }
 

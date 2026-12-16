@@ -44,19 +44,56 @@ describe('MacroFactor-style AI plate', () => {
 
     // 4 → 6 pieces scales the ingredients by 1.5
     fireEvent.click(dishBox);
-    const sheet = await screen.findByRole('dialog', { name: 'Change amount' });
-    fireEvent.change(within(sheet).getByRole('textbox', { name: 'Amount' }), { target: { value: '6' } });
-    fireEvent.click(within(sheet).getByRole('button', { name: 'Done' }));
+    const pad = await screen.findByRole('group', { name: 'Amount keypad' });
+    // The first digit replaces the current amount
+    fireEvent.click(within(pad).getByRole('button', { name: '6' }));
+    expect(dishBox).toHaveTextContent('6pieces');
+    fireEvent.click(within(pad).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(within(plate).getByRole('button', { name: 'Amount of White Rice, Cooked' })).toHaveTextContent('0.75cup'));
+
+    // Rice: 1 1/2 in grams via the unit chips
+    fireEvent.click(within(plate).getByRole('button', { name: 'Amount of White Rice, Cooked' }));
+    const pad2 = await screen.findByRole('group', { name: 'Amount keypad' });
+    const units = within(pad2).getByRole('toolbar', { name: 'Units' });
+    expect(within(units).getByRole('button', { name: /cup/ })).toHaveAttribute('aria-pressed', 'true');
+    for (const k of ['1', 'Space', '1', '/', '2']) fireEvent.click(within(pad2).getByRole('button', { name: k }));
+    expect(within(plate).getByRole('button', { name: 'Amount of White Rice, Cooked' })).toHaveTextContent('1 1/2cup');
+    fireEvent.click(within(units).getByRole('button', { name: 'g' }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Delete' }));
+    for (const k of ['1', '2', '0']) fireEvent.click(within(pad2).getByRole('button', { name: k }));
+    fireEvent.click(within(pad2).getByRole('button', { name: 'Done' }));
+    await waitFor(() => expect(within(plate).getByRole('button', { name: 'Amount of White Rice, Cooked' })).toHaveTextContent('120g'));
 
     await act(async () => { fireEvent.click(within(plate).getByRole('button', { name: 'Log Foods' })); });
     await waitFor(async () => expect(await db.foodLogs.count()).toBe(1));
     const [entry] = await db.foodLogs.toArray();
     expect(entry).toMatchObject({ name: 'Philadelphia Salmon Roll', amount: 6, unit: 'pieces', date: '2026-12-10', source: 'ai_scan' });
-    // (80 g rice at 130 + 30 g salmon at 140) × 1.5
-    expect(entry.nutritionSnapshot.calories).toBeCloseTo((104 + 42) * 1.5);
+    // 120 g rice at 130 + (30 g salmon × 1.5) at 140
+    expect(entry.nutritionSnapshot.calories).toBeCloseTo(156 + 42 * 1.5);
     expect(onClose).toHaveBeenCalled();
     expect(useLoggerStore.getState().aiDraft).toBeNull();
     expect(useLoggerStore.getState().undoToast?.message).toBe('Logged Philadelphia Salmon Roll');
+  });
+
+  test('swiping an ingredient left reveals remove', async () => {
+    render(<AiMealScannerSheet open date="2026-12-10" mealSlot="log" plateView onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: /describe meal/i }));
+    fireEvent.change(screen.getByPlaceholderText(/2 boiled eggs, 150g white rice/i), { target: { value: 'Philadelphia roll, 4 pieces' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyze meal/i }));
+    const plate = await screen.findByRole('dialog', { name: 'AI Plate' });
+    fireEvent.click(within(plate).getByRole('button', { name: 'Expand Ingredients' }));
+    const box = within(plate).getByRole('button', { name: 'Amount of White Rice, Cooked' });
+    const row = box.closest('[data-testid="swipe-row"]')!.lastElementChild as HTMLElement;
+    fireEvent.pointerDown(row, { clientX: 300, clientY: 100, pointerType: 'touch' });
+    fireEvent.pointerMove(row, { clientX: 250, clientY: 102, pointerType: 'touch' });
+    fireEvent.pointerMove(row, { clientX: 180, clientY: 102, pointerType: 'touch' });
+    fireEvent.pointerUp(row, { clientX: 180, clientY: 102, pointerType: 'touch' });
+    fireEvent.click(await within(plate).findByRole('button', { name: 'Remove White Rice, Cooked' }));
+    await waitFor(() => expect(within(plate).queryByText('White Rice, Cooked')).toBeNull());
+    expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
   });
 });

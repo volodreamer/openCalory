@@ -24,7 +24,7 @@ export const fmtAmount = (n: number) => String(Number(round(n, n >= 10 ? 1 : 0.0
 /** Attaches the server's dishes and kitchen measures to freshly scanned items. */
 export function attachDishes(
   items: AiDraftItem[],
-  raw: Array<{ dish?: unknown; amount?: unknown; unit?: unknown }>,
+  raw: Array<{ dish?: unknown; amount?: unknown; unit?: unknown; measures?: unknown; gPerMl?: unknown }>,
   dishes: Array<{ name?: unknown; quantity?: unknown; unit?: unknown }> | undefined,
 ): AiDraftItem[] {
   const ids = (dishes ?? []).map(() => generateId());
@@ -43,7 +43,16 @@ export function attachDishes(
     }
     if (typeof r.amount === 'number' && r.amount > 0 && typeof r.unit === 'string' && r.unit.trim() && !/^g(rams?)?$/i.test(r.unit.trim())) {
       out.household = { unit: r.unit.trim(), grams: it.grams / r.amount };
+      out.aiUnit = { ...out.household };
     }
+    if (Array.isArray(r.measures)) {
+      const ms = r.measures.filter(
+        (m): m is { unit: string; grams: number } =>
+          !!m && typeof m.unit === 'string' && !!m.unit.trim() && typeof m.grams === 'number' && m.grams > 0,
+      );
+      if (ms.length) out.measures = ms.map((m) => ({ unit: m.unit.trim(), grams: m.grams }));
+    }
+    if (typeof r.gPerMl === 'number' && r.gPerMl > 0) out.gPerMl = r.gPerMl;
     return out;
   });
 }
@@ -61,6 +70,9 @@ export function carryDishes(previous: AiDraftItem[], refined: AiDraftItem[]): Ai
       ...r,
       ...(dish ? { dish: { ...dish } } : {}),
       ...(!r.household && same?.household ? { household: { ...same.household } } : {}),
+      ...(!r.aiUnit && same?.aiUnit ? { aiUnit: { ...same.aiUnit } } : {}),
+      ...(!r.measures && same?.measures ? { measures: same.measures.map((m) => ({ ...m })) } : {}),
+      ...(!r.gPerMl && same?.gPerMl ? { gPerMl: same.gPerMl } : {}),
     };
   });
 }
@@ -154,4 +166,111 @@ export function plateEntries(dishes: PlateDish[], date: string, createdAt: numbe
         createdAt: createdAt + i,
       };
     });
+}
+
+/* ---------- Units and the amount keypad ---------- */
+
+export interface UnitOption {
+  unit: string;
+  /** Grams in one unit. */
+  grams: number;
+  /** The unit the AI picked. */
+  ai?: boolean;
+}
+
+const OZ = 28.3495;
+const LB = 453.592;
+const VOLUME_ML: Array<[string, number]> = [['tbsp', 14.787], ['tsp', 4.929], ['fl oz', 29.574], ['cup', 236.588], ['ml', 1]];
+const GENERIC = new Set(['g', 'gram', 'grams', 'oz', 'ounce', 'ounces', 'lb', 'lbs', 'pound', 'pounds', ...VOLUME_ML.map(([u]) => u)]);
+const norm = (u: string) => u.trim().toLowerCase();
+
+/**
+ * Units offered for an ingredient, MacroFactor order: g, oz | the food's own measures |
+ * volume units (from the food's density) and lb.
+ */
+export function unitOptions(it: AiDraftItem): UnitOption[] {
+  const out: UnitOption[] = [{ unit: 'g', grams: 1 }, { unit: 'oz', grams: OZ }];
+  const own = new Map<string, UnitOption>();
+  const add = (unit: string, grams: number, ai = false) => {
+    const k = norm(unit);
+    if (!(grams > 0) || GENERIC.has(k)) return;
+    const prev = own.get(k);
+    if (prev) { if (ai) prev.ai = true; return; }
+    own.set(k, { unit: unit.trim(), grams, ...(ai ? { ai: true } : {}) });
+  };
+  if (it.aiUnit) add(it.aiUnit.unit, it.aiUnit.grams, true);
+  for (const m of it.measures ?? []) add(m.unit, m.grams);
+  if (it.household) add(it.household.unit, it.household.grams);
+  out.push(...[...own.values()].sort((a, b) => a.unit.localeCompare(b.unit)));
+
+  const given = new Map((it.measures ?? []).map((m) => [norm(m.unit), m.grams]));
+  const density = it.gPerMl && it.gPerMl > 0 ? it.gPerMl : 1;
+  for (const [u, ml] of VOLUME_ML) {
+    const g = given.get(u) ?? ml * density;
+    out.push({ unit: u, grams: g, ...(it.aiUnit && norm(it.aiUnit.unit) === u ? { ai: true } : {}) });
+  }
+  out.push({ unit: 'lb', grams: LB });
+  return out;
+}
+
+/** The option an ingredient is currently measured in. */
+export function currentUnit(it: AiDraftItem, options = unitOptions(it)): UnitOption {
+  const u = it.household && it.household.grams > 0 ? norm(it.household.unit) : 'g';
+  return options.find((o) => norm(o.unit) === u) ?? { unit: it.household?.unit ?? 'g', grams: it.household?.grams ?? 1 };
+}
+
+/** Parses keypad input: "2", "1.5", "0,5", "3/4", "1 1/2". */
+export function parseAmount(text: string): number {
+  const t = text.trim().replace(',', '.').replace(/\s+/g, ' ');
+  if (!t) return NaN;
+  const mixed = /^(\d+(?:\.\d+)?) (\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t);
+  if (mixed) return Number(mixed[1]) + Number(mixed[2]) / Number(mixed[3]);
+  const frac = /^(\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/.exec(t);
+  if (frac) return Number(frac[1]) / Number(frac[2]);
+  return /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN;
+}
+
+/** Sets an ingredient to `amount` of `option` (e.g. 2 large slices). */
+export function setItemUnitAmount(items: AiDraftItem[], id: string, amount: number, option: UnitOption): AiDraftItem[] {
+  if (!(amount > 0) || !(option.grams > 0)) return items;
+  return items.map((it) => {
+    if (it.id !== id) return it;
+    const next: AiDraftItem = { ...it, grams: amount * option.grams };
+    if (option.unit === 'g') delete next.household;
+    else next.household = { unit: option.unit, grams: option.grams };
+    return next;
+  });
+}
+
+/** Units for a whole dish: its serving unit, then g and oz. */
+export function dishUnitOptions(dish: PlateDish): UnitOption[] {
+  const total = dishGrams(dish);
+  const first = dish.items[0]?.dish;
+  const serving = first?.serving ?? (norm(dish.unit) !== 'g' && norm(dish.unit) !== 'oz' && dish.quantity > 0
+    ? { unit: dish.unit, grams: total / dish.quantity }
+    : undefined);
+  return [
+    ...(serving ? [{ unit: serving.unit, grams: serving.grams, ai: true }] : []),
+    { unit: 'g', grams: 1 },
+    { unit: 'oz', grams: OZ },
+  ];
+}
+
+/** Sets a dish to `amount` of `option`, scaling every ingredient. */
+export function setDishAmount(items: AiDraftItem[], dish: PlateDish, amount: number, option: UnitOption): AiDraftItem[] {
+  const total = dishGrams(dish);
+  if (!(amount > 0) || !(option.grams > 0) || !(total > 0)) return items;
+  const f = (amount * option.grams) / total;
+  const ids = new Set(dish.items.map((i) => i.id));
+  const serving = dishUnitOptions(dish).find((o) => o.ai);
+  return items.map((it) => {
+    if (!ids.has(it.id)) return it;
+    return {
+      ...it,
+      grams: it.grams * f,
+      ...(it.dish
+        ? { dish: { ...it.dish, quantity: amount, unit: option.unit, ...(serving ? { serving: { unit: serving.unit, grams: serving.grams } } : {}) } }
+        : {}),
+    };
+  });
 }
