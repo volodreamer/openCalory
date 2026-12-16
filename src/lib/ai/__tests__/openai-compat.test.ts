@@ -14,6 +14,8 @@ import {
   callVisionChatCompletionWithMeta,
   clearAiRuntimeCaches,
   AiServiceError,
+  cooldownMsFor,
+  nextPacificMidnight,
 } from '../openai-compat';
 import * as openaiCompat from '../openai-compat';
 import * as serverDiagnostics from '@/lib/server-diagnostics';
@@ -543,6 +545,18 @@ describe('Task 9: OpenAI-Compatible Client Helper', () => {
     expect(models).toEqual(['model-a', 'model-b']);
     delete process.env.AI_FALLBACK_MODELS;
     delete process.env.AI_SKIP_FALLBACK_PING;
+  });
+
+  it('waits out a per-day quota until the Pacific midnight reset, and a short limit by its retry delay', () => {
+    // 2026-12-16 06:00 Pacific = 14:00 UTC → 18 h to midnight
+    const now = Date.UTC(2026, 11, 16, 14, 0, 0);
+    expect(nextPacificMidnight(now) - now).toBe(18 * 3600 * 1000);
+    const perDay = new AiServiceError('Upstream AI service error (429): Quota exceeded for metric: generate_content_free_tier_requests, quotaId: GenerateRequestsPerDayPerProjectPerModel-FreeTier', 429);
+    expect(cooldownMsFor(perDay, now)).toBe(18 * 3600 * 1000);
+    const perMinute = new AiServiceError('Upstream AI service error (429): quotaId: GenerateRequestsPerMinutePerProjectPerModel, "retryDelay": "33s"', 429);
+    expect(cooldownMsFor(perMinute, now)).toBe(60_000);
+    expect(cooldownMsFor(new AiServiceError('Upstream AI service error (429): retry in 95.2s', 429), now)).toBe(95_200);
+    expect(cooldownMsFor(new AiServiceError('Upstream AI service error (503): The model is overloaded', 502), now)).toBe(10 * 60_000);
   });
 
   it('tries a model that just failed last on the next request', async () => {

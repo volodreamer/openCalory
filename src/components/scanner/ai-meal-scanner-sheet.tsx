@@ -68,7 +68,8 @@ const MEAL_SCAN_MAX_DIMENSION = 640;
 const MEAL_SCAN_JPEG_QUALITY = 0.72;
 const CLIENT_SCAN_CACHE_LIMIT = 16;
 const SPECULATIVE_SCAN_DEBOUNCE_MS = 600;
-const MAX_SCAN_RETRY_ATTEMPTS = 2;
+// The server already falls back across models; one retry covers a dropped connection.
+const MAX_SCAN_RETRY_ATTEMPTS = 1;
 const DEFAULT_CLIENT_SCAN_TIMEOUT_MS = 250_000;
 const CLIENT_TIMEOUT_GRACE_MS = 10_000;
 const MIN_SERVER_TIMEOUT_HEADER_MS = 5_000;
