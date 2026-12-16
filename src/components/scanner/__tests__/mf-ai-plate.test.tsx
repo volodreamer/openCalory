@@ -96,4 +96,33 @@ describe('MacroFactor-style AI plate', () => {
     await waitFor(() => expect(within(plate).queryByText('White Rice, Cooked')).toBeNull());
     expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
   });
+
+  test('Add Food estimates only what was missed and appends it, keeping edits', async () => {
+    const EGG = { items: [{ name: 'Egg, Boiled', grams: 100, amount: 2, unit: 'large', per100g: { calories: 155, protein: 13, carbs: 1.1, fat: 11, fiber: 0 } }] };
+    const bodies: string[] = [];
+    vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/ai/meal-scan')) {
+        bodies.push(String(init?.body ?? ''));
+        const body = bodies.length === 1 ? PLATE : EGG;
+        return { ok: true, status: 200, headers: new Headers(), json: async () => body } as Response;
+      }
+      return { ok: false, status: 404 } as Response;
+    });
+    render(<AiMealScannerSheet open date="2026-12-10" mealSlot="log" plateView onClose={() => {}} />);
+    fireEvent.click(screen.getByRole('tab', { name: /describe meal/i }));
+    fireEvent.change(screen.getByPlaceholderText(/2 boiled eggs, 150g white rice/i), { target: { value: 'Philadelphia roll, 4 pieces' } });
+    fireEvent.click(screen.getByRole('button', { name: /analyze meal/i }));
+    const plate = await screen.findByRole('dialog', { name: 'AI Plate' });
+
+    fireEvent.click(within(plate).getByRole('button', { name: 'Add Food' }));
+    fireEvent.change(within(plate).getByRole('textbox', { name: 'Food to add' }), { target: { value: '2 boiled eggs' } });
+    fireEvent.click(within(plate).getByRole('button', { name: 'Add to plate' }));
+
+    expect(await within(plate).findByText('Egg, Boiled')).toBeInTheDocument();
+    expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
+    expect(within(plate).getByRole('button', { name: 'Amount of Egg, Boiled' })).toHaveTextContent('2large');
+    expect(bodies[1]).toContain('2 boiled eggs');
+    expect(within(plate).getByRole('button', { name: 'Add Food' })).toBeInTheDocument();
+  });
 });

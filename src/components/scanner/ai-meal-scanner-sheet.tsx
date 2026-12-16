@@ -353,6 +353,8 @@ export function AiMealScannerSheet({
   const uploadInputRef = useRef<HTMLInputElement | null>(null);
 
   const [refineInstruction, setRefineInstruction] = useState('');
+  const [isAddingFood, setIsAddingFood] = useState(false);
+  const [addFoodError, setAddFoodError] = useState<string | null>(null);
   const [isRefining, setIsRefining] = useState(false);
   const [refineError, setRefineError] = useState<string | null>(null);
   const [isSwapModalOpen, setIsSwapModalOpen] = useState(false);
@@ -800,6 +802,28 @@ export function AiMealScannerSheet({
     setIsRescanning(false);
   };
 
+  /** "+ Add Food" on the plate: estimate only the described food and append it. */
+  const handleAddToPlate = async (text: string): Promise<boolean> => {
+    if (isAddingFood) return false;
+    setIsAddingFood(true);
+    setAddFoodError(null);
+    try {
+      const added = await executeMealScan(null, text, false);
+      if (!added.length) throw new Error("Couldn't estimate that. Try describing it differently.");
+      const current = useLoggerStore.getState().aiDraft;
+      if (!current) return false;
+      setAiDraft({ ...current, items: [...current.items, ...added] });
+      setDraftRevision((r) => r + 1);
+      return true;
+    } catch (err: unknown) {
+      if (err instanceof DOMException && err.name === 'AbortError') return false;
+      setAddFoodError(err instanceof Error ? err.message : 'Failed to add food');
+      return false;
+    } finally {
+      setIsAddingFood(false);
+    }
+  };
+
   const handleRefineAi = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     const instruction = refineInstruction.trim();
@@ -945,6 +969,7 @@ export function AiMealScannerSheet({
         }}
         onClose={() => { resetAll(); onClose(); }}
         refine={{ value: refineInstruction, onChange: setRefineInstruction, onSubmit: () => void handleRefineAi(), busy: isRefining, error: refineError }}
+        addFood={{ onSubmit: handleAddToPlate, busy: isAddingFood, error: addFoodError }}
       />
     );
   }
