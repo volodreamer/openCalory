@@ -229,6 +229,10 @@ export interface UserGoals {
   onboardingDismissedAt?: number;
   lastCheckInAt?: number;
   lastCheckInDismissedAt?: number;
+  /** Days marked as partially logged in a check-in: left out of the expenditure estimate. */
+  tdeeExcludedDays?: string[];
+  /** Days confirmed as complete in a check-in: always counted, even if low. */
+  tdeeCompleteDays?: string[];
   profile?: UserProfile;
   /** Day of the week check-ins happen: 0 = Sunday … 6 = Saturday. Default Monday (1). */
   checkInWeekday?: number;

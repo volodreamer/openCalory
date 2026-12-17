@@ -225,8 +225,22 @@ function CheckInRing({ daysLeft, progress, dayProgress, due }: { daysLeft: numbe
     return `${c * p} ${c}`;
   };
   const TRACK = '#2c2c2c';
+  if (due) {
+    return (
+      <Link
+        href="/checkin"
+        onClick={() => triggerHaptic(10)}
+        aria-label="Start check-in"
+        className="relative mx-auto mt-8 mb-4 flex flex-col items-center justify-center rounded-full bg-white text-black active:scale-[0.97] transition-transform"
+        style={{ width: size, height: size }}
+      >
+        <span className="mf-display text-[1.7rem] leading-none uppercase">Check-in</span>
+        <span className="mt-2 text-[1rem] text-[#444]">Tap to start</span>
+      </Link>
+    );
+  }
   return (
-    <div className="relative mx-auto mt-8 mb-4" style={{ width: size, height: size }} role="img" aria-label={due ? 'Check-in ready' : `${daysLeft} days until check-in`}>
+    <div className="relative mx-auto mt-8 mb-4" style={{ width: size, height: size }} role="img" aria-label={`${daysLeft} days until check-in`}>
       {/* Arcs start at 3 o'clock and run clockwise, as in MacroFactor. */}
       <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true">
         <circle cx={size / 2} cy={size / 2} r={outer} fill="none" stroke={TRACK} strokeWidth={stroke} />
