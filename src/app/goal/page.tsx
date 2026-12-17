@@ -15,6 +15,7 @@ import { fmtSigned, useInsightsData } from '@/components/insights/insights-share
 import { checkInCountdown, currentGoalAsHistory, previousGoal, reopenPreviousGoal, resolveExpenditure } from '@/lib/nutrition/goal-plan';
 import { DEFAULT_CHECK_IN_WEEKDAY, toLocalIsoDate } from '@/lib/nutrition/adaptive-tdee';
 import { kgToLb } from '@/lib/nutrition/unit-conversion';
+import { syncReminderWeekday } from '@/lib/push/client';
 import { WEEKDAY_KEYS } from '@/lib/nutrition/goals';
 import type { DailyMacroTargets, GoalHistoryEntry, UserGoals } from '@/types/nutrition';
 
@@ -47,6 +48,7 @@ function StrategyContent() {
     const before = await db.userGoals.get('active');
     if (before) await db.userGoals.put({ ...before, checkInWeekday: weekday, updatedAt: nowStamp() });
     setOptionsOpen(false);
+    void syncReminderWeekday(weekday);
   };
   const toUnit = (kg: number) => (unit === 'lb' ? kgToLb(kg) : kg);
   const countdown = checkInCountdown(goals, nowMs);

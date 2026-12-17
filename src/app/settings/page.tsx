@@ -15,6 +15,7 @@ import { CentralDbStatusCard } from "@/components/settings/central-db-status-car
 import { FoodCatalogCard } from "@/components/settings/food-catalog-card";
 import { AppleHealthShortcutCard } from "@/components/settings/apple-health-shortcut-card";
 import { LocalOnlyCard } from "@/components/settings/local-only-card";
+import { CheckInReminderCard } from "@/components/settings/check-in-reminder-card";
 import { useLocalOnlyConfig } from "@/lib/config/local-only";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import {
@@ -180,6 +181,13 @@ export default function SettingsPage() {
             {!isLocalOnly && (
               <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
                 <CentralDbStatusCard />
+              </div>
+            )}
+
+            {/* Weekly check-in reminder (Web Push) */}
+            {!isLocalOnly && (
+              <div className={activeTab === "integrations" ? "block" : "hidden lg:block"}>
+                <CheckInReminderCard />
               </div>
             )}
 
