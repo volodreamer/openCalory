@@ -1,7 +1,7 @@
 // openCalory Vanilla PWA Service Worker (Zero-dependency, Next.js 16 Turbopack compatible)
 // v15: maskable icon sized like MacroFactor's. v14: new OF app icon. v13: never cache Next.js RSC payloads (a stale one forced a full reload on tab switches).
 // v11: Strategy overview + Edit Goal. v10: Strategy (goal planner) and insight pages. v9: Body Metrics page. v8: OpenFactor icons (O over F) + new pages (bumping the name drops old caches).
-const CACHE_NAME = 'opencalory-v15';
+const CACHE_NAME = 'opencalory-v16';
 
 const PRECACHE_ASSETS = [
   '/',
@@ -173,6 +173,38 @@ self.addEventListener('fetch', (event) => {
 
         return fetchPromise;
       });
+    })
+  );
+});
+
+
+// v16: weekly check-in reminders (Web Push).
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = { body: event.data ? event.data.text() : '' }; }
+  const title = data.title || 'OpenFactor';
+  event.waitUntil(
+    self.registration.showNotification(title, {
+      body: data.body || '',
+      tag: data.tag || 'openfactor',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: data.url || '/' },
+    })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const url = new URL((event.notification.data && event.notification.data.url) || '/', self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((wins) => {
+      for (const w of wins) {
+        if (new URL(w.url).origin === self.location.origin && 'navigate' in w) {
+          return w.focus().then(() => w.navigate(url));
+        }
+      }
+      return self.clients.openWindow(url);
     })
   );
 });
