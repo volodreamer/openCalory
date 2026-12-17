@@ -43,7 +43,7 @@ const WINDOW_DAYS = 21;
 const MIN_FOOD_DAYS = 10;
 const MIN_WEIGH_INS = 4;
 const MIN_SPAN_DAYS = 10;
-const PARTIAL_DAY_RATIO = 0.4;
+export const PARTIAL_DAY_RATIO = 0.4;
 const KCAL_PER_KG = 7700;
 const TDEE_MIN = 1000;
 const TDEE_MAX = 6000;
@@ -182,10 +182,13 @@ export function computeAdaptiveTdee(input: {
     dayKcal.set(f.date, (dayKcal.get(f.date) ?? 0) + kcal);
   }
 
+  const excluded = new Set(goals?.tdeeExcludedDays ?? []);
+  const complete = new Set(goals?.tdeeCompleteDays ?? []);
   const qualifyingFood: Array<{ day: number; kcal: number }> = [];
   for (const [date, kcal] of dayKcal) {
+    if (excluded.has(date)) continue;
     const target = resolveGoalsForDate(goals, date).dailyCalories;
-    if (kcal > 0 && kcal >= (isFiniteNum(target) ? PARTIAL_DAY_RATIO * target : 0)) {
+    if (kcal > 0 && (complete.has(date) || kcal >= (isFiniteNum(target) ? PARTIAL_DAY_RATIO * target : 0))) {
       qualifyingFood.push({ day: dayNumMap.get(date)!, kcal });
     }
   }
