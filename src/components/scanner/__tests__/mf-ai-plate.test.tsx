@@ -139,4 +139,29 @@ describe('MacroFactor-style AI plate', () => {
     expect(parseAddInstruction('additional cheese is wrong')).toBeNull();
     expect(parseAddInstruction('add')).toBeNull();
   });
+
+  test('reopening the AI screen picks up a scan the app lost track of', async () => {
+    localStorage.setItem('openfactor:pending-scan', JSON.stringify({ jobId: 'job-resume-1', startedAt: Date.now() - 20_000, contextPrompt: '' }));
+    let polls = 0;
+    vi.spyOn(global, 'fetch').mockImplementation(async (input: RequestInfo | URL) => {
+      const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+      if (url.includes('/api/ai/meal-scan?job=job-resume-1')) {
+        polls += 1;
+        return new Response(JSON.stringify(polls === 1 ? { state: 'pending', phase: 'provider_connected' } : { state: 'done', result: PLATE }), { status: polls === 1 ? 202 : 200 });
+      }
+      throw new Error(`unexpected ${url}`);
+    });
+    render(<AiMealScannerSheet open date="2026-12-10" mealSlot="log" plateView onClose={() => {}} />);
+    const plate = await screen.findByRole('dialog', { name: 'AI Plate' });
+    expect(within(plate).getByText('Philadelphia Salmon Roll')).toBeInTheDocument();
+    expect(localStorage.getItem('openfactor:pending-scan')).toBeNull();
+  });
+
+  test('a stale remembered scan is ignored', () => {
+    localStorage.setItem('openfactor:pending-scan', JSON.stringify({ jobId: 'job-old', startedAt: Date.now() - 60 * 60_000, contextPrompt: '' }));
+    const spy = vi.spyOn(global, 'fetch');
+    render(<AiMealScannerSheet open date="2026-12-10" mealSlot="log" plateView onClose={() => {}} />);
+    expect(spy.mock.calls.some(([u]) => String(u).includes('job-old'))).toBe(false);
+    expect(localStorage.getItem('openfactor:pending-scan')).toBeNull();
+  });
 });

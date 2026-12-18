@@ -2085,6 +2085,50 @@ describe('Task 9: Route Handlers', () => {
         expect(promptText).toContain(extKey);
       }
     });
+
+    it('keeps the model call running when the phone drops the connection', async () => {
+      process.env.AI_BASE_URL = 'https://api.openai.com/v1';
+      process.env.AI_API_KEY = 'sk-key';
+      process.env.AI_MODEL = 'gpt-4o';
+      let release!: () => void;
+      let upstreamSignal: AbortSignal | undefined;
+      const fetchMock = vi.fn().mockImplementation(async (_url: string, init: RequestInit) => {
+        upstreamSignal = init.signal ?? undefined;
+        await new Promise<void>((r) => (release = r));
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            choices: [{ message: { content: JSON.stringify({ items: [
+              { name: 'Toast', grams: 30, per100g: { calories: 265, protein: 9, carbs: 49, fat: 3, fiber: 3 } },
+            ] }) } }],
+          }),
+        };
+      });
+      vi.stubGlobal('fetch', fetchMock);
+      const { getScanJob, clearScanJobs } = await import('@/lib/ai/scan-jobs');
+      clearScanJobs();
+
+      const phone = new AbortController();
+      const req = new Request('http://localhost/api/ai/meal-scan', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Scan-Job-Id': 'job-dropped-1' },
+        body: JSON.stringify({ contextPrompt: '1 slice toast' }),
+        signal: phone.signal,
+      });
+      void postMealScan(req).catch(() => {});
+      await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+
+      phone.abort(); // screen locked / app reloaded
+      await new Promise((r) => setTimeout(r, 0));
+      expect(upstreamSignal?.aborted ?? false).toBe(false);
+
+      release();
+      const job = getScanJob('job-dropped-1')!;
+      const result = (await job.promise) as { items: Array<{ name: string }> };
+      expect(job.state).toBe('done');
+      expect(result.items[0].name).toBe('Toast');
+    });
   });
 
   describe('POST /api/ai/refine', () => {

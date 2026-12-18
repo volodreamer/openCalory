@@ -101,6 +101,51 @@ type ScanJobPoll =
   | { kind: 'missing' }
   | { kind: 'timeout' };
 
+/**
+ * The scan in progress, remembered across reloads: Android often reloads the app when
+ * you come back from the camera or another app, and the result is still on the server.
+ */
+const PENDING_SCAN_KEY = 'openfactor:pending-scan';
+export const PENDING_SCAN_TTL_MS = 15 * 60 * 1000;
+interface PendingScan { jobId: string; startedAt: number; contextPrompt: string }
+
+function savePendingScan(p: PendingScan) {
+  try { localStorage.setItem(PENDING_SCAN_KEY, JSON.stringify(p)); } catch { /* storage unavailable */ }
+}
+function loadPendingScan(now = Date.now()): PendingScan | null {
+  try {
+    const raw = localStorage.getItem(PENDING_SCAN_KEY);
+    if (!raw) return null;
+    const p = JSON.parse(raw) as PendingScan;
+    if (typeof p?.jobId !== 'string' || typeof p.startedAt !== 'number' || now - p.startedAt > PENDING_SCAN_TTL_MS) {
+      localStorage.removeItem(PENDING_SCAN_KEY);
+      return null;
+    }
+    return p;
+  } catch {
+    return null;
+  }
+}
+function clearPendingScan(jobId?: string) {
+  try {
+    if (jobId) {
+      const raw = localStorage.getItem(PENDING_SCAN_KEY);
+      if (raw && (JSON.parse(raw) as PendingScan).jobId !== jobId) return;
+    }
+    localStorage.removeItem(PENDING_SCAN_KEY);
+  } catch { /* storage unavailable */ }
+}
+
+type ScanData = { items?: Partial<AiDraftItem>[]; dishes?: Array<{ name?: unknown; quantity?: unknown; unit?: unknown }> };
+function itemsFromScanData(data: ScanData): AiDraftItem[] {
+  if (!Array.isArray(data?.items) || data.items.length === 0) return [];
+  return attachDishes(
+    data.items.map((it) => normalizeDraftItem(it, 'Unknown food', false)),
+    data.items as Array<{ dish?: unknown; amount?: unknown; unit?: unknown }>,
+    data.dishes,
+  );
+}
+
 function newScanJobId(): string {
   const c = typeof globalThis !== 'undefined' ? (globalThis.crypto as Crypto | undefined) : undefined;
   if (c && typeof c.randomUUID === 'function') return c.randomUUID();
@@ -472,6 +517,7 @@ export function AiMealScannerSheet({
 
       const promise = (async (): Promise<AiDraftItem[]> => {
         const jobId = newScanJobId();
+        if (!speculative) savePendingScan({ jobId, startedAt: Date.now(), contextPrompt: trimmedPrompt });
         const requestBody: { imageDataUrl?: string; contextPrompt?: string } = {
           ...(trimmedImg ? { imageDataUrl: trimmedImg } : {}),
           ...(trimmedPrompt || trimmedImg ? { contextPrompt: trimmedPrompt } : {}),
@@ -605,11 +651,8 @@ export function AiMealScannerSheet({
             throw new Error('No food items detected. Please try again or add items manually.');
           }
 
-          const itemsWithIds = attachDishes(
-            data.items.map((it) => normalizeDraftItem(it, 'Unknown food', false)),
-            data.items as Array<{ dish?: unknown; amount?: unknown; unit?: unknown }>,
-            data.dishes,
-          );
+          const itemsWithIds = itemsFromScanData(data);
+          clearPendingScan(jobId);
           if (scanCacheRef.current.has(cacheKey)) {
             scanCacheRef.current.delete(cacheKey);
           } else if (scanCacheRef.current.size >= CLIENT_SCAN_CACHE_LIMIT) {
@@ -628,6 +671,60 @@ export function AiMealScannerSheet({
     },
     []
   );
+
+  const resumeControllerRef = useRef<AbortController | null>(null);
+  // Reopening the AI screen picks up a scan the app lost track of (reload, closed screen).
+  useEffect(() => {
+    if (!open || aiDraft || inFlightScanRef.current || resumeControllerRef.current) return;
+    const pending = loadPendingScan();
+    if (!pending) return;
+    const controller = new AbortController();
+    resumeControllerRef.current = controller;
+    const requestId = ++analyzeRequestIdRef.current;
+    const t = setTimeout(() => {
+      setIsAnalyzing(true);
+      setScanStartedAt(pending.startedAt);
+      setScanPhase('connecting');
+      setScanError(null);
+    }, 0);
+    void (async () => {
+      try {
+        const polled = await pollScanJob(pending.jobId, controller.signal, pending.startedAt + PENDING_SCAN_TTL_MS, (phase, chunks) => {
+          setScanPhase(phase);
+          if (typeof chunks === 'number') setScanChunks(chunks);
+        });
+        if (analyzeRequestIdRef.current !== requestId) return;
+        clearPendingScan(pending.jobId);
+        if (polled.kind === 'done') {
+          const items = itemsFromScanData((polled.data ?? {}) as ScanData);
+          if (items.length) setAiDraft({ imageDataUrl: null, contextPrompt: pending.contextPrompt, items });
+          else setScanError('No food items detected. Please try again or add items manually.');
+        } else if (polled.kind === 'error') {
+          setScanError(polled.message);
+        } else if (polled.kind === 'timeout') {
+          setScanError('Your last scan took too long. Please try again.');
+        }
+        // 'missing': the server restarted and lost it; nothing to show.
+      } catch {
+        // aborted: screen closed or scan cancelled
+      } finally {
+        clearTimeout(t);
+        if (resumeControllerRef.current === controller) resumeControllerRef.current = null;
+        if (analyzeRequestIdRef.current === requestId) {
+          setIsAnalyzing(false);
+          setScanPhase(null);
+          setScanChunks(0);
+        }
+      }
+    })();
+  }, [open, aiDraft, setAiDraft]);
+
+  useEffect(() => {
+    if (open) return;
+    // Closing stops watching, but the scan is still remembered for the next open.
+    resumeControllerRef.current?.abort();
+    resumeControllerRef.current = null;
+  }, [open]);
 
   useEffect(() => {
     if (!open && inFlightScanRef.current) {
@@ -760,6 +857,9 @@ export function AiMealScannerSheet({
 
   const handleCancelScan = () => {
     analyzeRequestIdRef.current += 1;
+    clearPendingScan();
+    resumeControllerRef.current?.abort();
+    resumeControllerRef.current = null;
     if (inFlightScanRef.current) {
       inFlightScanRef.current.controller.abort();
       inFlightScanRef.current = null;
