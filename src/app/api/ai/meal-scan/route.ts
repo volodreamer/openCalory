@@ -156,7 +156,7 @@ async function handlePost(request: Request) {
 
   const runMealScan = async (
     emit?: (phase: AiProgressPhase, chunks?: number, message?: string) => void,
-    signal: AbortSignal | undefined = request.signal
+    signal?: AbortSignal
   ) => {
     let lastChunkEmitAt = 0;
     let lastEmittedChunks = 0;
@@ -262,13 +262,13 @@ async function handlePost(request: Request) {
   }
 
   if (wantsProgressStream(request)) {
-    return createProgressStreamResponse((emit) => runMealScan(emit), {
+    return createProgressStreamResponse((emit) => runMealScan(emit, request.signal), {
       timeoutMs: getServerAiTimeouts().overallTimeoutMs,
     });
   }
 
   try {
-    const result = await runMealScan();
+    const result = await runMealScan(undefined, request.signal);
     return NextResponse.json(result, { status: 200, headers: NO_STORE_HEADERS });
   } catch (err: unknown) {
     if (err instanceof AiServiceError) {
