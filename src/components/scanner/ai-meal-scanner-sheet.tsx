@@ -350,8 +350,9 @@ function MealScanProgressPill({
       aria-live="polite"
       aria-atomic="true"
       data-testid="meal-scan-progress"
-      className="rounded-2xl bg-surface-sub border border-border px-3.5 py-2.5 flex items-center justify-between gap-3"
+      className="rounded-2xl bg-surface-sub border border-border px-3.5 py-2.5"
     >
+      <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2.5 min-w-0">
         <span className="w-2 h-2 rounded-full bg-[var(--macro-calories)] shrink-0 motion-safe:animate-pulse" aria-hidden="true" />
         <span className="text-xs font-medium text-foreground tabular-nums truncate">
@@ -366,6 +367,12 @@ function MealScanProgressPill({
       >
         Cancel
       </button>
+      </div>
+      {elapsed >= 60 && (
+        <p className="mt-1.5 text-[11px] leading-snug text-muted-foreground">
+          Big plates can take a couple of minutes. You can lock your phone; the result will be waiting when you come back.
+        </p>
+      )}
     </div>
   );
 }
