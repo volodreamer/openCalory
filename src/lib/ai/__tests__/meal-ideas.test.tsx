@@ -859,7 +859,7 @@ describe('Task 12: AI Meal Ideas ("Fill My Remaining Macros")', () => {
       await waitFor(() => {
         const progressEl = screen.getByTestId('meal-ideas-progress');
         expect(progressEl).toHaveAttribute('aria-live', 'polite');
-        expect(progressEl).toHaveTextContent(/connected/i);
+        expect(progressEl).toHaveTextContent(/thinking up meal ideas/i);
       });
       expect(generateBtn).toBeDisabled();
 

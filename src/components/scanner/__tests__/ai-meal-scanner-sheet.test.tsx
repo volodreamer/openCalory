@@ -1084,7 +1084,7 @@ describe('Task 10: AI Meal Scanner Sheet & HITL Review', () => {
     await waitFor(() => {
       const statusEl = screen.getByTestId('meal-scan-progress');
       expect(statusEl).toHaveAttribute('aria-live', 'polite');
-      expect(statusEl).toHaveTextContent(/connected/i);
+      expect(statusEl).toHaveTextContent(/analyzing your meal/i);
     });
     expect(analyzeBtn).toBeDisabled();
 

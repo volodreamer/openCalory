@@ -32,9 +32,9 @@ export function formatProgressPhaseLabel(
 ): string {
   switch (phase) {
     case 'connecting':
-      return 'Connecting to AI provider...';
     case 'provider_connected':
-      return 'Connected — waiting for model output...';
+      // The model starts working the moment the request lands; don't say "connecting".
+      return mode === 'meal-ideas' ? 'AI is thinking up meal ideas...' : 'AI is analyzing your meal...';
     case 'receiving_output': {
       const noun = mode === 'meal-ideas' ? 'meal ideas' : 'analysis';
       if (typeof chunks === 'number' && chunks > 0) {
