@@ -17,6 +17,7 @@ import {
 import { localeTag } from '@/lib/i18n/locale';
 import { triggerHaptic } from '@/lib/motion';
 import { groupSeries, likelyBand, recentChanges, type Grouping } from '@/lib/nutrition/expenditure-view';
+import { fillDaily } from '@/lib/nutrition/daily-fill';
 
 const GROUPINGS: Array<{ key: Grouping; label: string }> = [
   { key: 'D', label: 'Day' },
@@ -42,9 +43,10 @@ export default function ExpenditurePage() {
   const [range, setRange] = useState<RangeKey>('1W');
   const [grouping, setGrouping] = useState<Grouping>('D');
   const [fit, setFit] = useState(false);
+  // One point per day (the estimate itself is only worked out on weigh-in days).
   const daily = useMemo(
-    () => adaptive.tdeeSeries.map((p) => ({ date: p.date, value: p.observedTdee })),
-    [adaptive.tdeeSeries],
+    () => fillDaily(adaptive.tdeeSeries.map((p) => ({ date: p.date, value: p.observedTdee })), today),
+    [adaptive.tdeeSeries, today],
   );
   // Ranges end on the latest day with an estimate, so a gap in logging never leaves the chart empty;
   // the date line above the chart says which days are shown.

@@ -1,5 +1,6 @@
 'use client';
 
+import { fillDaily } from '@/lib/nutrition/daily-fill';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { Plus, Target } from 'lucide-react';
@@ -28,7 +29,12 @@ export default function WeightTrendPage() {
   const from = rangeStart(range, today);
 
   const inRange = useMemo(() => adaptive.weightSeries.filter((p) => p.date >= from), [adaptive.weightSeries, from]);
-  const trend = inRange.map((p) => ({ date: p.date, value: toUnit(p.trendKg) }));
+  const trend = useMemo(
+    () => fillDaily(adaptive.weightSeries.map((p) => ({ date: p.date, value: p.trendKg })), today)
+      .filter((p) => p.date >= from)
+      .map((p) => ({ date: p.date, value: toUnit(p.value) })),
+    [adaptive.weightSeries, today, from, toUnit],
+  );
   const scale = inRange.map((p) => ({ date: p.date, value: toUnit(p.scaleKg) }));
   const latest = adaptive.weightSeries.at(-1);
   const change = inRange.length > 1 ? toUnit(inRange[inRange.length - 1].trendKg) - toUnit(inRange[0].trendKg) : null;

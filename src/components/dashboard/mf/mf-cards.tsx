@@ -65,28 +65,43 @@ export function MfMetricCard({ title, subtitle, value, unit, href, onClick, aria
   );
 }
 
-/** Line chart with hollow circle markers, like MacroFactor's trend cards. */
+/** Line chart with hollow circle markers. Drawn at the card's real width so the dots stay round. */
 export function MfSparkline({ values, color, band = false, emptyLabel = 'No data yet' }: { values: number[]; color: string; band?: boolean; emptyLabel?: string }) {
+  const [w, setW] = React.useState(180);
+  // A callback ref, so measuring starts whenever the chart appears (cards can mount empty first).
+  const roRef = React.useRef<ResizeObserver | null>(null);
+  const wrapRef = React.useCallback((el: HTMLDivElement | null) => {
+    roRef.current?.disconnect();
+    roRef.current = null;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    setW(Math.max(60, Math.round(el.getBoundingClientRect().width)) || 180);
+    const ro = new ResizeObserver(([entry]) => setW(Math.max(60, Math.round(entry.contentRect.width))));
+    ro.observe(el);
+    roRef.current = ro;
+  }, []);
   if (values.length === 0) {
     return <span className="text-xs text-muted-foreground">{emptyLabel}</span>;
   }
-  const w = 180, h = 40, pad = 5;
+  const h = 40, padX = 6, padY = 6;
   const min = Math.min(...values), max = Math.max(...values);
   const span = max - min || 1;
   const pts = values.map((v, i) => {
-    const x = values.length === 1 ? w - pad : pad + (i * (w - pad * 2)) / (values.length - 1);
-    const y = max === min ? h / 2 : pad + (1 - (v - min) / span) * (h - pad * 2);
+    const x = values.length === 1 ? w - padX : padX + (i * (w - padX * 2)) / (values.length - 1);
+    const y = max === min ? h / 2 : padY + (1 - (v - min) / span) * (h - padY * 2);
     return [x, y] as const;
   });
   const d = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`).join(' ');
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} className="w-full h-10 overflow-visible" aria-hidden="true" preserveAspectRatio="none">
-      {band && pts.length > 1 && <path d={d} fill="none" stroke={color} strokeOpacity={0.35} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-      {pts.length > 1 && <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" />}
-      {pts.map(([x, y], i) => (
-        <ellipse key={i} cx={x} cy={y} rx={3.4} ry={3.4} fill="var(--card)" stroke={color} strokeWidth={2} vectorEffect="non-scaling-stroke" />
-      ))}
-    </svg>
+    <div ref={wrapRef} className="relative w-full min-w-0 h-10" data-testid="mf-sparkline">
+      {/* Absolutely placed so the chart never widens its card; it follows the card's width instead. */}
+      <svg width={w} height={h} viewBox={`0 0 ${w} ${h}`} className="absolute inset-0 block overflow-visible" aria-hidden="true">
+        {band && pts.length > 1 && <path d={d} fill="none" stroke={color} strokeOpacity={0.35} strokeWidth={8} strokeLinecap="round" strokeLinejoin="round" />}
+        {pts.length > 1 && <path d={d} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />}
+        {pts.map(([x, y], i) => (
+          <circle key={i} cx={x} cy={y} r={3.6} fill="var(--card)" stroke={color} strokeWidth={2} />
+        ))}
+      </svg>
+    </div>
   );
 }
 
