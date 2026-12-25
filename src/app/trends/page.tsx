@@ -316,7 +316,7 @@ export default function TrendsPage() {
                       <h2 className="text-base font-bold text-foreground tracking-tight">Observed TDEE</h2>
                       <InfoPopover label="Observed TDEE" description="Your real-world daily calorie burn calculated from your logged intake and body-weight trend over time." align="right" />
                     </div>
-                    <p className="text-xs text-muted-foreground">Rolling 21-day expenditure estimate</p>
+                    <p className="text-xs text-muted-foreground">Rolling 5-week expenditure estimate</p>
                   </div>
                 </div>
                 {adaptive.status === 'ready' && adaptive.observedTdee !== null && (

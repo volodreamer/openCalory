@@ -39,7 +39,8 @@ export interface WeeklyCheckInProposal {
 }
 
 const EMA_ALPHA_PER_DAY = 0.1;
-const WINDOW_DAYS = 21;
+// 5 weeks: long enough that a few days of water weight don't swing the estimate.
+const WINDOW_DAYS = 35;
 const MIN_FOOD_DAYS = 10;
 const MIN_WEIGH_INS = 4;
 const MIN_SPAN_DAYS = 10;
@@ -47,7 +48,8 @@ export const PARTIAL_DAY_RATIO = 0.4;
 const KCAL_PER_KG = 7700;
 const TDEE_MIN = 1000;
 const TDEE_MAX = 6000;
-const MAX_WEEKLY_SHIFT = 200;
+// One check-in moves the target by at most this much, so it changes gradually.
+const MAX_WEEKLY_SHIFT = 100;
 const MIN_TARGET_CALORIES = 500;
 export const DEFAULT_CHECK_IN_WEEKDAY = 1; // Monday
 const MS_PER_DAY = 86_400_000;

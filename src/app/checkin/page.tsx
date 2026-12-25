@@ -10,15 +10,16 @@ import { useInsightsData } from '@/components/insights/insights-shared';
 import { applyWeeklyCheckInToGoals, buildWeeklyCheckInProposal } from '@/lib/nutrition/adaptive-tdee';
 import { applyDayReview, buildCheckInReview } from '@/lib/nutrition/check-in';
 import { kgToLb } from '@/lib/nutrition/unit-conversion';
+import { localeTag } from '@/lib/i18n/locale';
 import type { UserGoals } from '@/types/nutrition';
 
 const nowStamp = () => Date.now();
-const DOW = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** "Mon, Dec 14" or "пн, 14 груд." — formatted in the app's language (days render only after data loads). */
 const dayLabel = (iso: string) => {
   const [y, m, d] = iso.split('-').map(Number);
-  const dt = new Date(y, m - 1, d);
-  return `${DOW[dt.getDay()]}, ${MON[dt.getMonth()]} ${dt.getDate()}`;
+  return new Date(y, m - 1, d).toLocaleDateString(localeTag(), {
+    weekday: 'short', month: 'short', day: 'numeric',
+  });
 };
 const kcal = (n: number) => `${Math.round(n).toLocaleString('en-US')} kcal`;
 
@@ -192,7 +193,7 @@ function CheckInContent() {
           onClick={() => { triggerHaptic(8); setOpen(active.key); }}
           className="w-full h-[56px] rounded-[10px] bg-white text-black text-[1.05rem] font-medium"
         >
-          Open {active.title}
+          {`Open ${active.title}`}
         </button>
       </div>
     </div>
@@ -244,7 +245,7 @@ function DataNeeds({ adaptive }: { adaptive: Adaptive }) {
   return (
     <Card className="mt-3">
       <p className="text-white text-[1rem] font-medium">What the estimate still needs</p>
-      <p className="mt-1 text-[0.9rem] text-[#aaa]">Over the last 3 weeks:</p>
+      <p className="mt-1 text-[0.9rem] text-[#aaa]">Over the last 5 weeks:</p>
       <ul className="mt-3 space-y-2">
         {rows.map((r) => (
           <li key={r.label} className="flex items-center justify-between text-[0.95rem]">
@@ -269,7 +270,7 @@ function BreakStep({ breakDays, adaptive, onDone }: { breakDays: string[]; adapt
         <p className="mt-1 text-white text-[1.15rem]">
           {first === last ? dayLabel(first) : `${dayLabel(first)} – ${dayLabel(last)}`}
         </p>
-        <p className="text-[#aaa] text-[0.95rem]">{breakDays.length} {breakDays.length === 1 ? 'day' : 'days'} with nothing logged</p>
+        <p className="text-[#aaa] text-[0.95rem]">{`${breakDays.length} ${breakDays.length === 1 ? 'day' : 'days'} with nothing logged`}</p>
       </Card>
       <div className="mt-4 space-y-3 text-[0.98rem] leading-relaxed text-[#d6d6d6]">
         <p>Days with no food logged are simply left out of your expenditure estimate. A blank day doesn&apos;t mean you ate nothing, so counting it would make your expenditure look far lower than it is.</p>
@@ -292,7 +293,7 @@ function PartialStep({ days, answers, onAnswer, onSave, busy }: {
   return (
     <>
       <p className="text-[0.98rem] leading-relaxed text-[#d6d6d6]">
-        These days came in well under your target. Mark each one as <span className="text-white">Complete</span> if that&apos;s really all you ate, or <span className="text-white">Partial</span> if some food never got logged. Partial days are left out of your expenditure estimate.
+        {"These days came in well under your target. Mark each one as Complete if that's really all you ate, or Partial if some food never got logged. Partial days are left out of your expenditure estimate."}
       </p>
       <ul className="mt-4 space-y-2">
         {days.map((d) => {
@@ -302,7 +303,7 @@ function PartialStep({ days, answers, onAnswer, onSave, busy }: {
               <Card className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <p className="text-white text-[1rem]">{dayLabel(d.date)}</p>
-                  <p className="text-[#9a9a9a] text-[0.9rem]">{kcal(d.kcal)} of {kcal(d.target)}</p>
+                  <p className="text-[#9a9a9a] text-[0.9rem]">{`${kcal(d.kcal)} of ${kcal(d.target)}`}</p>
                 </div>
                 <div role="radiogroup" aria-label={`${dayLabel(d.date)} was`} className="h-[40px] p-[4px] rounded-[10px] bg-[#333] flex shrink-0">
                   {(['complete', 'partial'] as const).map((opt) => (
