@@ -1,5 +1,6 @@
 'use client';
 
+import { fillDaily } from '@/lib/nutrition/daily-fill';
 import { MfTitleBar, MF_TITLE_BUTTON_CLASS, MF_TITLE_CLASS } from '@/components/shell/mf-title-bar';
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -267,8 +268,11 @@ function MfHomePage() {
 
   const toUnit = (kg: number) => (weightUnit === 'lb' ? kgToLb(kg) : kg);
   const inWeek = (iso: string) => iso >= weekStartDate && iso <= activeDate;
-  const trendValues = adaptive.weightSeries.filter((p) => inWeek(p.date)).map((p) => toUnit(p.trendKg));
-  const expenditureValues = adaptive.tdeeSeries.filter((p) => inWeek(p.date)).map((p) => p.observedTdee);
+  // One point per day: the trend and expenditure are only worked out on weigh-in days.
+  const trendValues = fillDaily(adaptive.weightSeries.map((p) => ({ date: p.date, value: p.trendKg })), activeDate)
+    .filter((p) => inWeek(p.date)).map((p) => toUnit(p.value));
+  const expenditureValues = fillDaily(adaptive.tdeeSeries.map((p) => ({ date: p.date, value: p.observedTdee })), activeDate)
+    .filter((p) => inWeek(p.date)).map((p) => p.value);
   const expenditureValue = adaptive.observedTdee ?? adaptive.mifflinEstimate;
   const scaleEntries = [...safeWeightLogs]
     .filter((w) => w.date <= activeDate)
