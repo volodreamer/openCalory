@@ -18,7 +18,6 @@ import {
 } from '@/lib/nutrition/onboarding';
 import { OnboardingWizard } from '../onboarding-wizard';
 import { OnboardingWizardGate } from '../onboarding-wizard-gate';
-import { GoalsCalculatorForm } from '@/components/settings/goals-calculator-form';
 import HomePage from '@/app/page';
 
 const { mockUsePathname } = vi.hoisted(() => ({
@@ -251,16 +250,6 @@ describe('OnboardingWizard & Gate', () => {
     expect(banner).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /set my targets/i }));
-    expect(useLoggerStore.getState().isOnboardingOpen).toBe(true);
-  });
-
-  it('re-opens guided onboarding when clicking Redo Guided Setup in Settings GoalsCalculatorForm', () => {
-    render(<GoalsCalculatorForm />);
-
-    const redoButton = screen.getByRole('button', { name: /redo guided setup/i });
-    expect(redoButton).toBeInTheDocument();
-
-    fireEvent.click(redoButton);
     expect(useLoggerStore.getState().isOnboardingOpen).toBe(true);
   });
 

@@ -66,6 +66,7 @@ export function InsightsHeader({ title, backHref = '/', backLabel = 'Back to Das
 }
 
 export const RANGES = [
+  { key: '1W', days: 7 },
   { key: '1M', days: 30 },
   { key: '3M', days: 91 },
   { key: '6M', days: 182 },

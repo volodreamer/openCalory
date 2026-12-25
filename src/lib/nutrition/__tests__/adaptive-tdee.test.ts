@@ -238,7 +238,7 @@ describe('buildWeeklyCheckInProposal / applyWeeklyCheckInToGoals', () => {
     expect(buildWeeklyCheckInProposal(baseGoals(), r, now)).toBeNull();
   });
 
-  it('clamps to +200 of cycling average and rebases all Mon-Sun rows', () => {
+  it('clamps to +100 of cycling average and rebases all Mon-Sun rows', () => {
     const goals = cyclingGoals();
     // flat schedule at 2000 avg for the spec scenario
     const flat = {} as Record<WeekdayKey, DailyMacroTargets>;
@@ -248,8 +248,8 @@ describe('buildWeeklyCheckInProposal / applyWeeklyCheckInToGoals', () => {
     const g = { ...goals, weeklySchedule: flat, dailyCalories: 2000, goalDeltaKcal: 0 };
     const p = buildWeeklyCheckInProposal(g, readyResult(2700), now)!;
     expect(p.currentBaselineCalories).toBe(2000);
-    expect(p.proposedCalories).toBe(2200);
-    expect(p.deltaCalories).toBe(200);
+    expect(p.proposedCalories).toBe(2100);
+    expect(p.deltaCalories).toBe(100);
     expect(p.preservesCycling).toBe(true);
     expect(p.eligible).toBe(true);
 
@@ -258,9 +258,9 @@ describe('buildWeeklyCheckInProposal / applyWeeklyCheckInToGoals', () => {
     expect(next.targetMode).toBe('custom');
     expect(next.lastCheckInAt).toBe(now);
     for (const k of Object.keys(flat) as WeekdayKey[]) {
-      expect(next.weeklySchedule![k].calories).toBe(2200);
+      expect(next.weeklySchedule![k].calories).toBe(2100);
     }
-    expect(next.dailyCalories).toBe(2200);
+    expect(next.dailyCalories).toBe(2100);
   });
 
   it('preserves relative weekday offsets when rebasing an uneven schedule', () => {

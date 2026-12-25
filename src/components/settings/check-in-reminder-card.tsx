@@ -91,7 +91,7 @@ export function CheckInReminderCard() {
         <div className="min-w-0 flex-1">
           <h2 id="checkin-reminder-title" className="text-[1.05rem] font-semibold text-foreground">Check-in Reminder</h2>
           <p className="mt-1 text-[0.92rem] text-muted-foreground">
-            A notification every {DAYS[weekday]} at {REMINDER_HOUR}:00 when your weekly check-in is ready. Skipped if you&apos;ve already checked in.
+            {`A notification every ${DAYS[weekday]} at ${REMINDER_HOUR}:00 when your weekly check-in is ready. Skipped if you've already checked in.`}
           </p>
           {status && !status.configured && (
             <p className="mt-2 text-[0.9rem] text-muted-foreground">Notifications aren&apos;t set up on the server yet.</p>

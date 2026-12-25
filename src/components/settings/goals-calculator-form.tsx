@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import {
   Calculator,
   Check,
@@ -9,19 +10,15 @@ import {
   Wheat,
   Droplets,
   Leaf,
-  RefreshCw,
   ChevronDown,
   CalendarRange,
   SlidersHorizontal,
-  Sparkles,
   RotateCcw,
 } from 'lucide-react';
 import { db } from '@/lib/db/opencalory-db';
 import { useLoggerStore } from '@/stores/logger-store';
 import {
-  calculateMifflinStJeorTargets,
   DEFAULT_RDA_MICROS,
-  ACTIVITY_LEVELS,
   WEEKDAY_KEYS,
   computeWeeklyScheduleAverage,
   buildCyclingPreset,
@@ -32,25 +29,12 @@ import {
   DEFAULT_EXTENDED_TARGETS,
 } from '@/lib/nutrition/daily-summary';
 import {
-  KG_TO_LB,
-  cmToFeetInches,
-  feetInchesToCm,
-  kgToLb,
-  lbToKg,
   resolveUnitSystem,
   type UnitSystem,
 } from '@/lib/nutrition/unit-conversion';
 import { SegmentedControl } from '@/components/ui/segmented-control';
 import { triggerHaptic } from '@/lib/motion';
-import type { DailyMacroTargets, UserGoals, UserProfile, WeekdayKey } from '@/types/nutrition';
-
-const GOAL_RATE_PRESETS = [
-  { value: -500, label: '-500' },
-  { value: -250, label: '-250' },
-  { value: 0, label: '0' },
-  { value: 250, label: '+250' },
-  { value: 500, label: '+500' },
-];
+import type { DailyMacroTargets, UserGoals, WeekdayKey } from '@/types/nutrition';
 
 const UNIT_SYSTEM_OPTIONS = [
   {
@@ -91,22 +75,6 @@ const SUMMARY_MACRO_CARDS: Array<{
   { key: 'fiberG', label: 'Fiber', colorCls: 'text-[var(--macro-fiber)]', Icon: Leaf },
 ];
 
-const CUSTOM_TARGET_FIELDS: Array<{
-  field: keyof DailyMacroTargets;
-  id: string;
-  label: string;
-  min: number;
-  max: number;
-  labelCls: string;
-  wrapCls?: string;
-}> = [
-  { field: 'calories', id: 'custom-calories', label: 'Daily Calories (kcal)', min: 500, max: 10000, labelCls: 'text-muted-foreground', wrapCls: 'col-span-2 sm:col-span-1' },
-  { field: 'proteinG', id: 'custom-protein', label: 'Protein (g)', min: 0, max: 600, labelCls: 'text-[var(--macro-protein)]' },
-  { field: 'carbsG', id: 'custom-carbs', label: 'Carbs (g)', min: 0, max: 1200, labelCls: 'text-[var(--macro-carbs)]' },
-  { field: 'fatG', id: 'custom-fat', label: 'Fat (g)', min: 0, max: 400, labelCls: 'text-[var(--macro-fat)]' },
-  { field: 'fiberG', id: 'custom-fiber', label: 'Fiber (g)', min: 0, max: 150, labelCls: 'text-[var(--macro-fiber)]' },
-];
-
 const CYCLING_PRESETS = [
   { id: 'even' as const, label: 'Even' },
   { id: 'weekend_plus_250' as const, label: 'Higher Weekend (+250 Fri/Sat)' },
@@ -121,22 +89,10 @@ const CYCLING_COLUMNS: Array<{ field: keyof DailyMacroTargets; suffix: string; h
   { field: 'fiberG', suffix: 'fiber', header: 'Fib (g)' },
 ];
 
-const FIELD_INPUT_CLS =
-  'w-full h-10 px-3.5 text-base sm:text-sm tabular-nums rounded-xl bg-surface-sub focus:outline-none focus:ring-2 focus:ring-ring text-foreground transition-shadow';
-const SELECT_CLS =
-  'w-full h-10 px-3.5 text-base sm:text-sm rounded-xl bg-surface-sub focus:outline-none focus:ring-2 focus:ring-ring text-foreground transition-shadow';
 const MICRO_INPUT_CLS =
   'w-full h-9 px-2.5 text-xs tabular-nums rounded-xl bg-card border border-border/50 focus:outline-none focus:ring-1 focus:ring-ring text-foreground';
 const DAY_INPUT_CLS =
   'w-full h-8 px-2 text-xs tabular-nums rounded-lg bg-card border border-border/50 text-foreground focus:outline-none focus:ring-1 focus:ring-ring';
-
-const formatWeightInput = (weightKg: number, unitSystem: UnitSystem): string =>
-  Number.isFinite(weightKg) && weightKg > 0
-    ? String(Number((unitSystem === 'imperial' ? kgToLb(weightKg) : weightKg).toFixed(1)))
-    : '';
-
-const formatHeightCmInput = (heightCm: number): string =>
-  Number.isFinite(heightCm) && heightCm > 0 ? String(Number(heightCm.toFixed(1))) : '';
 
 const buildDefaultMicroTargets = (): Record<string, number> => ({
   ...DEFAULT_RDA_MICROS,
@@ -161,24 +117,9 @@ const toDailyMacroTargets = (t: {
 });
 
 export function GoalsCalculatorForm() {
-  const openOnboarding = useLoggerStore((s) => s.openOnboarding);
   const isOnboardingOpen = useLoggerStore((s) => s.isOnboardingOpen);
-  const [targetMode, setTargetMode] = useState<'calculator' | 'custom'>('calculator');
   const [unitSystem, setUnitSystem] = useState<UnitSystem>('metric');
   const weightUnit: 'kg' | 'lb' = unitSystem === 'imperial' ? 'lb' : 'kg';
-
-  const [sex, setSex] = useState<'male' | 'female'>('male');
-  const [age, setAge] = useState<number>(30);
-  const [weightKg, setWeightKg] = useState<number>(75);
-  const [heightCm, setHeightCm] = useState<number>(175);
-  const [weightInput, setWeightInput] = useState<string>('75');
-  const [heightCmInput, setHeightCmInput] = useState<string>('175');
-  const [heightFtInput, setHeightFtInput] = useState<string>(() => String(cmToFeetInches(175).feet));
-  const [heightInInput, setHeightInInput] = useState<string>(() => String(cmToFeetInches(175).inches));
-  const [activityMultiplier, setActivityMultiplier] = useState<number>(1.55);
-  const [goalDeltaKcal, setGoalDeltaKcal] = useState<number>(-300);
-  const [proteinPerKg, setProteinPerKg] = useState<number>(2.0);
-  const [touched, setTouched] = useState<{ age?: boolean; weightKg?: boolean; heightCm?: boolean; proteinPerKg?: boolean }>({});
 
   const [hasSavedGoals, setHasSavedGoals] = useState(false);
   const [lastCheckInAt, setLastCheckInAt] = useState<number | undefined>(undefined);
@@ -192,7 +133,6 @@ export function GoalsCalculatorForm() {
   const [microsExpanded, setMicrosExpanded] = useState(false);
   const [microTargets, setMicroTargets] = useState<Record<string, number>>(buildDefaultMicroTargets);
   const [savedSuccess, setSavedSuccess] = useState(false);
-  const [recalcNotice, setRecalcNotice] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
@@ -208,9 +148,7 @@ export function GoalsCalculatorForm() {
         }
         setHasSavedGoals(true);
         setLastCheckInAt(goals.lastCheckInAt);
-        setTargetMode(goals.targetMode ?? 'calculator');
-        const resolvedUnit = resolveUnitSystem(goals);
-        setUnitSystem(resolvedUnit);
+        setUnitSystem(resolveUnitSystem(goals));
 
         const loadedActive: DailyMacroTargets = {
           calories: goals.dailyCalories,
@@ -219,23 +157,6 @@ export function GoalsCalculatorForm() {
           fatG: goals.fatG,
           fiberG: goals.fiberG,
         };
-        const loadedWeightKg = goals.profile?.weightKg ?? 75;
-        const loadedHeightCm = goals.profile?.heightCm ?? 175;
-        if (goals.profile) {
-          setSex(goals.profile.sex ?? 'male');
-          setAge(goals.profile.age ?? 30);
-          setWeightKg(loadedWeightKg);
-          setHeightCm(loadedHeightCm);
-          setActivityMultiplier(goals.profile.activityMultiplier ?? 1.55);
-          setProteinPerKg(goals.profile.proteinPerKg ?? 2.0);
-        }
-        setWeightInput(formatWeightInput(loadedWeightKg, resolvedUnit));
-        setHeightCmInput(formatHeightCmInput(loadedHeightCm));
-        const { feet, inches } = cmToFeetInches(loadedHeightCm);
-        setHeightFtInput(loadedHeightCm > 0 ? String(feet) : '');
-        setHeightInInput(loadedHeightCm > 0 ? String(inches) : '');
-        setGoalDeltaKcal(goals.goalDeltaKcal ?? goals.profile?.goalDeltaKcal ?? 0);
-
         const cyclingEnabled = Boolean(goals.weeklyCyclingEnabled);
         const loadedSchedule =
           goals.weeklySchedule ?? (cyclingEnabled ? buildCyclingPreset(loadedActive, 'even') : null);
@@ -251,18 +172,7 @@ export function GoalsCalculatorForm() {
     })();
   }, [isOnboardingOpen]);
 
-  const calculatedTargets = useMemo(
-    () =>
-      calculateMifflinStJeorTargets({
-        sex, age, weightKg, heightCm, activityMultiplier, goalDeltaKcal, proteinPerKg,
-      }),
-    [sex, age, weightKg, heightCm, activityMultiplier, goalDeltaKcal, proteinPerKg]
-  );
-
-  const baseTargets = useMemo(
-    () => (targetMode === 'custom' || hasSavedGoals ? activeTargets : toDailyMacroTargets(calculatedTargets)),
-    [targetMode, hasSavedGoals, activeTargets, calculatedTargets]
-  );
+  const baseTargets = activeTargets;
   const resolvedWeeklySchedule = useMemo(
     () => weeklySchedule ?? buildCyclingPreset(baseTargets, 'even'),
     [weeklySchedule, baseTargets]
@@ -272,85 +182,11 @@ export function GoalsCalculatorForm() {
     [resolvedWeeklySchedule]
   );
   const effectiveTargets = weeklyCyclingEnabled ? weeklyAverage : baseTargets;
-  const macroEnergySum = Math.round(
-    effectiveTargets.proteinG * 4 + effectiveTargets.carbsG * 4 + effectiveTargets.fatG * 9
-  );
-  const formulaDiffersFromActive =
-    (hasSavedGoals || weeklyCyclingEnabled) &&
-    targetMode === 'calculator' &&
-    (calculatedTargets.dailyCalories !== effectiveTargets.calories ||
-      calculatedTargets.proteinG !== effectiveTargets.proteinG ||
-      calculatedTargets.carbsG !== effectiveTargets.carbsG ||
-      calculatedTargets.fatG !== effectiveTargets.fatG ||
-      calculatedTargets.fiberG !== effectiveTargets.fiberG);
 
   const handleUnitSystemChange = (nextUnitSystem: UnitSystem) => {
     if (nextUnitSystem === unitSystem) return;
     setUnitSystem(nextUnitSystem);
-    setWeightInput(formatWeightInput(weightKg, nextUnitSystem));
-    if (nextUnitSystem === 'imperial') {
-      const { feet, inches } = cmToFeetInches(heightCm);
-      setHeightFtInput(heightCm > 0 ? String(feet) : '');
-      setHeightInInput(heightCm > 0 ? String(inches) : '');
-    } else {
-      setHeightCmInput(formatHeightCmInput(heightCm));
-    }
     triggerHaptic(6);
-  };
-
-  const handleWeightInputChange = (raw: string) => {
-    setWeightInput(raw);
-    const parsed = parseFloat(raw);
-    if (!Number.isFinite(parsed) || parsed <= 0) return setWeightKg(0);
-    setWeightKg(Number((unitSystem === 'imperial' ? lbToKg(parsed) : parsed).toFixed(2)));
-  };
-
-  const handleHeightCmChange = (raw: string) => {
-    setHeightCmInput(raw);
-    const parsed = parseFloat(raw);
-    setHeightCm(Number.isFinite(parsed) && parsed > 0 ? Number(parsed.toFixed(1)) : 0);
-  };
-
-  const handleImperialHeightChange = (rawFt: string, rawIn: string) => {
-    setHeightFtInput(rawFt);
-    setHeightInInput(rawIn);
-    if (rawFt.trim() === '' && rawIn.trim() === '') return setHeightCm(0);
-    const ft = parseInt(rawFt, 10);
-    const inc = parseFloat(rawIn);
-    setHeightCm(
-      Number(feetInchesToCm(Number.isFinite(ft) ? Math.max(0, ft) : 0, Number.isFinite(inc) ? Math.max(0, inc) : 0).toFixed(1))
-    );
-  };
-
-  const handleImperialHeightBlur = () => {
-    setTouched((prev) => ({ ...prev, heightCm: true }));
-    const parsedIn = parseFloat(heightInInput);
-    if (Number.isFinite(parsedIn) && parsedIn >= 12 && heightCm > 0) {
-      const normalized = cmToFeetInches(heightCm);
-      setHeightFtInput(String(normalized.feet));
-      setHeightInInput(String(normalized.inches));
-    }
-  };
-
-  const ageOutOfRange = Boolean(touched.age && (age < 12 || age > 120));
-  const weightOutOfRange = Boolean(touched.weightKg && (weightKg < 30 || weightKg > 300));
-  const heightOutOfRange = Boolean(touched.heightCm && (heightCm < 100 || heightCm > 250));
-  const proteinOutOfRange = Boolean(touched.proteinPerKg && (proteinPerKg < 1.0 || proteinPerKg > 3.5));
-
-  const handleModeSwitch = (nextMode: 'calculator' | 'custom') => {
-    if (nextMode === targetMode) return;
-    if (nextMode === 'custom' && !hasSavedGoals) setActiveTargets(effectiveTargets);
-    setTargetMode(nextMode);
-    triggerHaptic(6);
-  };
-
-  const handleRecalculateFromFormula = () => {
-    const next = toDailyMacroTargets(calculatedTargets);
-    setActiveTargets(next);
-    if (weeklyCyclingEnabled) setWeeklySchedule(buildCyclingPreset(next, 'even'));
-    setRecalcNotice(true);
-    triggerHaptic(8);
-    setTimeout(() => setRecalcNotice(false), 2500);
   };
 
   const handleToggleCycling = (enabled: boolean) => {
@@ -379,12 +215,6 @@ export function GoalsCalculatorForm() {
     if (weeklyCyclingEnabled) setActiveTargets(computeWeeklyScheduleAverage(nextSchedule));
   };
 
-  const handleUpdateCustomTargetField = (field: keyof DailyMacroTargets, rawValue: string) => {
-    const nextTargets: DailyMacroTargets = { ...effectiveTargets, [field]: Math.max(0, parseInt(rawValue, 10) || 0) };
-    setActiveTargets(nextTargets);
-    setWeeklySchedule(weeklyCyclingEnabled ? buildCyclingPreset(nextTargets, 'even') : null);
-  };
-
   const handleUpdateMicroTarget = (key: string, rawValue: string) => {
     setMicroTargets((prev) => ({ ...prev, [key]: Math.max(0, parseFloat(rawValue) || 0) }));
   };
@@ -396,28 +226,39 @@ export function GoalsCalculatorForm() {
     setSavedSuccess(false);
     try {
       const existing = await db.userGoals.get('active');
-      const profile: UserProfile = {
-        ...(existing?.profile ?? {}),
-        sex, age, weightKg, heightCm, activityMultiplier, goalDeltaKcal, proteinPerKg,
-      };
-      const targetsToSave = weeklyCyclingEnabled ? weeklyAverage : effectiveTargets;
-      const updatedGoals: UserGoals = {
-        ...(existing ?? {}),
+      // Calorie and macro targets are set in Strategy and by check-ins. Settings only saves
+      // units, the weekly cycling schedule and micronutrient targets.
+      const base: UserGoals = existing ?? {
         id: 'active',
-        dailyCalories: Math.max(0, Math.round(targetsToSave.calories)),
-        proteinG: Math.max(0, Math.round(targetsToSave.proteinG)),
-        carbsG: Math.max(0, Math.round(targetsToSave.carbsG)),
-        fatG: Math.max(0, Math.round(targetsToSave.fatG)),
-        fiberG: Math.max(0, Math.round(targetsToSave.fiberG)),
+        dailyCalories: activeTargets.calories,
+        proteinG: activeTargets.proteinG,
+        carbsG: activeTargets.carbsG,
+        fatG: activeTargets.fatG,
+        fiberG: activeTargets.fiberG,
+        micronutrientTargets: {},
+        mealSlots: [],
+        targetMode: 'custom',
+        updatedAt: 0,
+      };
+      const cyclingTargets = weeklyCyclingEnabled
+        ? {
+            dailyCalories: Math.max(0, Math.round(weeklyAverage.calories)),
+            proteinG: Math.max(0, Math.round(weeklyAverage.proteinG)),
+            carbsG: Math.max(0, Math.round(weeklyAverage.carbsG)),
+            fatG: Math.max(0, Math.round(weeklyAverage.fatG)),
+            fiberG: Math.max(0, Math.round(weeklyAverage.fiberG)),
+          }
+        : {};
+      const updatedGoals: UserGoals = {
+        ...base,
+        id: 'active',
+        ...cyclingTargets,
         micronutrientTargets: { ...microTargets },
         mealSlots: existing?.mealSlots ?? [],
-        targetMode,
-        goalDeltaKcal,
         unitSystem,
         weightUnit,
         weeklyCyclingEnabled,
         weeklySchedule: weeklyCyclingEnabled ? resolvedWeeklySchedule : existing?.weeklySchedule,
-        profile,
         updatedAt: Date.now(),
       };
       await db.userGoals.put(updatedGoals);
@@ -459,60 +300,19 @@ export function GoalsCalculatorForm() {
             <Calculator className="w-4 h-4" aria-hidden="true" />
           </div>
           <div>
-            <h2 className="text-base font-bold text-foreground tracking-tight">Goals &amp; TDEE Calculator</h2>
-            <p className="text-xs text-muted-foreground">Calculator, direct overrides, weekly cycling &amp; micro targets</p>
+            <h2 className="text-base font-bold text-foreground tracking-tight">Targets</h2>
+            <p className="text-xs text-muted-foreground">Units, weekly cycling &amp; micronutrient targets</p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => {
-              triggerHaptic(8);
-              openOnboarding();
-            }}
-            className="touch-target tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full liquid-pill-glass text-xs font-semibold text-foreground"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-[var(--macro-calories)]" aria-hidden="true" />
-            <span>Redo Guided Setup</span>
-          </button>
-
-          <div
-            role="tablist"
-            aria-label="Target calculation mode"
-            className="inline-flex items-center p-1 rounded-full bg-surface-sub border border-border/40"
-          >
-            {([['calculator', 'Calculator'], ['custom', 'Custom Targets']] as const).map(([mode, label]) => (
-              <button
-                key={mode}
-                type="button"
-                role="tab"
-                aria-selected={targetMode === mode}
-                onClick={() => handleModeSwitch(mode)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-colors ${
-                  targetMode === mode
-                    ? 'bg-foreground text-background shadow-xs'
-                    : 'text-muted-foreground hover:text-foreground'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
       </div>
 
       <div className="bg-surface-sub rounded-2xl p-3.5 sm:p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs font-medium text-muted-foreground">
-              {!hasSavedGoals && targetMode === 'calculator' ? 'Calculator Preview' : 'Active Daily Targets'}
+              Active Daily Targets
             </span>
-            {!hasSavedGoals && targetMode === 'calculator' && (
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-card text-muted-foreground border border-border/60">
-                Unsaved · Dashboard is on {activeTargets.calories.toLocaleString()} kcal default
-              </span>
-            )}
             {hasSavedGoals && lastCheckInAt && (
               <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[var(--macro-calories)]/15 text-[var(--macro-calories)]">
                 Coached
@@ -544,53 +344,16 @@ export function GoalsCalculatorForm() {
             </div>
           ))}
         </div>
+        <p className="text-xs text-muted-foreground">
+          Calories and macros are set in{' '}
+          <Link href="/goal" className="font-semibold text-foreground underline underline-offset-2">Strategy</Link>{' '}
+          and updated by your weekly check-in.
+        </p>
       </div>
 
       <form onSubmit={handleSave} className="space-y-4">
         <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 bg-surface-sub/60 border border-border/40 rounded-2xl p-3.5">
-          <div className="sm:col-span-7 space-y-2">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="goals-rate-delta" className="text-xs font-medium text-muted-foreground">
-                Goal Rate (kcal/day)
-              </label>
-              <span className="text-[11px] text-muted-foreground tabular-nums">Used by Adaptive Check-Ins</span>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {GOAL_RATE_PRESETS.map((preset) => (
-                <button
-                  key={preset.value}
-                  type="button"
-                  onClick={() => {
-                    setGoalDeltaKcal(preset.value);
-                    triggerHaptic(6);
-                  }}
-                  className={`px-2.5 py-1 rounded-full text-xs font-semibold tabular-nums transition-colors ${
-                    goalDeltaKcal === preset.value
-                      ? 'bg-foreground text-background'
-                      : 'bg-card text-muted-foreground hover:text-foreground border border-border/50'
-                  }`}
-                >
-                  {preset.label}
-                </button>
-              ))}
-              <input
-                id="goals-rate-delta"
-                aria-label="Goal Rate (kcal/day)"
-                type="number"
-                step={50}
-                min={-1500}
-                max={1500}
-                value={goalDeltaKcal}
-                onChange={(e) => {
-                  const parsed = parseInt(e.target.value, 10);
-                  setGoalDeltaKcal(Number.isFinite(parsed) ? parsed : 0);
-                }}
-                className="w-24 h-8 px-2.5 text-xs tabular-nums rounded-xl bg-card border border-border/50 focus:outline-none focus:ring-2 focus:ring-ring text-foreground"
-              />
-            </div>
-          </div>
-
-          <div className="sm:col-span-5 space-y-2">
+          <div className="sm:col-span-12 space-y-2">
             <span className="block text-xs font-medium text-muted-foreground">Unit System</span>
             <SegmentedControl
               role="group"
@@ -603,249 +366,6 @@ export function GoalsCalculatorForm() {
             />
           </div>
         </div>
-
-        {targetMode === 'calculator' ? (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="goals-sex" className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  Biological Sex
-                </label>
-                <select
-                  id="goals-sex"
-                  aria-label="Biological Sex"
-                  value={sex}
-                  onChange={(e) => setSex(e.target.value as 'male' | 'female')}
-                  className={SELECT_CLS}
-                >
-                  <option value="male">Male</option>
-                  <option value="female">Female</option>
-                </select>
-              </div>
-
-              <div>
-                <label htmlFor="goals-age" className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  Age (years)
-                </label>
-                <input
-                  id="goals-age"
-                  type="number"
-                  inputMode="numeric"
-                  min={12}
-                  max={120}
-                  value={age || ''}
-                  aria-invalid={ageOutOfRange}
-                  aria-describedby={ageOutOfRange ? 'goals-age-error' : undefined}
-                  onChange={(e) => setAge(Math.max(1, parseInt(e.target.value, 10) || 0))}
-                  onBlur={() => setTouched((prev) => ({ ...prev, age: true }))}
-                  className={FIELD_INPUT_CLS}
-                />
-                {ageOutOfRange && (
-                  <p id="goals-age-error" className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Typical adult range: 12–120 years.
-                  </p>
-                )}
-              </div>
-
-              <div>
-                <label htmlFor="goals-weight" className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  Weight ({weightUnit})
-                </label>
-                <input
-                  id="goals-weight"
-                  type="number"
-                  inputMode="decimal"
-                  step="any"
-                  min={unitSystem === 'imperial' ? 66.2 : 30}
-                  max={unitSystem === 'imperial' ? 661.3 : 300}
-                  value={weightInput}
-                  aria-invalid={weightOutOfRange}
-                  aria-describedby={weightOutOfRange ? 'goals-weight-error' : undefined}
-                  onChange={(e) => handleWeightInputChange(e.target.value)}
-                  onBlur={() => setTouched((prev) => ({ ...prev, weightKg: true }))}
-                  className={FIELD_INPUT_CLS}
-                />
-                {weightOutOfRange && (
-                  <p id="goals-weight-error" className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    {unitSystem === 'imperial' ? 'Typical range: 66.2–661.3 lb.' : 'Typical range: 30–300 kg.'}
-                  </p>
-                )}
-              </div>
-
-              {unitSystem === 'metric' ? (
-                <div>
-                  <label htmlFor="goals-height" className="block text-xs font-medium text-muted-foreground mb-1.5">
-                    Height (cm)
-                  </label>
-                  <input
-                    id="goals-height"
-                    type="number"
-                    inputMode="decimal"
-                    step="any"
-                    min={100}
-                    max={250}
-                    value={heightCmInput}
-                    aria-invalid={heightOutOfRange}
-                    aria-describedby={heightOutOfRange ? 'goals-height-error' : undefined}
-                    onChange={(e) => handleHeightCmChange(e.target.value)}
-                    onBlur={() => setTouched((prev) => ({ ...prev, heightCm: true }))}
-                    className={FIELD_INPUT_CLS}
-                  />
-                  {heightOutOfRange && (
-                    <p id="goals-height-error" className="text-[11px] text-[var(--neutral-over)] mt-1">
-                      Typical range: 100–250 cm.
-                    </p>
-                  )}
-                </div>
-              ) : (
-                <fieldset className="min-w-0">
-                  <legend className="block text-xs font-medium text-muted-foreground mb-1.5">Height (ft / in)</legend>
-                  <div className="grid grid-cols-2 gap-2">
-                    {([
-                      ['goals-height-ft', 'Height (ft)', 3, 8, heightFtInput, 'ft', (v: string) => handleImperialHeightChange(v, heightInInput)],
-                      ['goals-height-in', 'Height (in)', 0, 11, heightInInput, 'in', (v: string) => handleImperialHeightChange(heightFtInput, v)],
-                    ] as const).map(([id, srLabel, min, max, val, suffix, onVal]) => (
-                      <div key={id} className="relative flex items-center">
-                        <label htmlFor={id} className="sr-only">{srLabel}</label>
-                        <input
-                          id={id}
-                          type="number"
-                          inputMode="numeric"
-                          step={1}
-                          min={min}
-                          max={max}
-                          value={val}
-                          aria-invalid={heightOutOfRange}
-                          aria-describedby={heightOutOfRange ? 'goals-height-error' : undefined}
-                          onChange={(e) => onVal(e.target.value)}
-                          onBlur={handleImperialHeightBlur}
-                          className="w-full h-10 pl-3 pr-7 text-base sm:text-sm tabular-nums rounded-xl bg-surface-sub focus:outline-none focus:ring-2 focus:ring-ring text-foreground transition-shadow"
-                        />
-                        <span aria-hidden="true" className="pointer-events-none absolute right-2.5 text-xs font-medium text-muted-foreground">
-                          {suffix}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  {heightOutOfRange && (
-                    <p id="goals-height-error" className="text-[11px] text-[var(--neutral-over)] mt-1">
-                      Typical range: 3 ft 4 in–8 ft 2 in.
-                    </p>
-                  )}
-                </fieldset>
-              )}
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="goals-activity" className="block text-xs font-medium text-muted-foreground mb-1.5">
-                  Activity Level
-                </label>
-                <select
-                  id="goals-activity"
-                  aria-label="Activity Level"
-                  value={activityMultiplier}
-                  onChange={(e) => setActivityMultiplier(parseFloat(e.target.value))}
-                  className={SELECT_CLS}
-                >
-                  {ACTIVITY_LEVELS.map((act) => (
-                    <option key={act.value} value={act.value}>{act.label}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <label htmlFor="goals-protein-per-kg" className="text-xs font-medium text-muted-foreground">
-                    Protein per kg
-                  </label>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {proteinPerKg.toFixed(1)} g/kg
-                    {unitSystem === 'imperial' && <span> · {(proteinPerKg / KG_TO_LB).toFixed(2)} g/lb</span>}
-                  </span>
-                </div>
-                <input
-                  id="goals-protein-per-kg"
-                  type="number"
-                  inputMode="decimal"
-                  step="0.1"
-                  min={1.0}
-                  max={3.5}
-                  value={proteinPerKg || ''}
-                  aria-invalid={proteinOutOfRange}
-                  aria-describedby={proteinOutOfRange ? 'goals-protein-error' : undefined}
-                  onChange={(e) => setProteinPerKg(Math.max(0.5, parseFloat(e.target.value) || 0))}
-                  onBlur={() => setTouched((prev) => ({ ...prev, proteinPerKg: true }))}
-                  className={FIELD_INPUT_CLS}
-                />
-                {proteinOutOfRange && (
-                  <p id="goals-protein-error" className="text-[11px] text-[var(--neutral-over)] mt-1">
-                    Recommended protein calibration band: 1.0–3.5 g/kg.
-                  </p>
-                )}
-              </div>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 rounded-xl bg-surface-sub/60 border border-border/40">
-              <div className="text-xs text-muted-foreground tabular-nums">
-                <span>Formula estimate: </span>
-                <strong className="text-foreground">{calculatedTargets.dailyCalories.toLocaleString()} kcal</strong>{' '}
-                <span>
-                  ({calculatedTargets.proteinG}P · {calculatedTargets.carbsG}C · {calculatedTargets.fatG}F ·{' '}
-                  {calculatedTargets.fiberG}g fiber)
-                </span>
-                {formulaDiffersFromActive && (
-                  <p className="text-[11px] text-[var(--neutral-over)] mt-0.5">
-                    Saving preferences preserves your current active targets unless you recalculate.
-                  </p>
-                )}
-              </div>
-              <button
-                type="button"
-                onClick={handleRecalculateFromFormula}
-                className="tactile-press inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-border/60 hover:bg-surface-elevated text-xs font-semibold text-foreground shrink-0"
-              >
-                <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>{recalcNotice ? 'Applied Formula Targets' : 'Recalculate from Mifflin-St Jeor'}</span>
-              </button>
-            </div>
-          </div>
-        ) : (
-          <div className="space-y-3">
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {CUSTOM_TARGET_FIELDS.map((f) => (
-                <div key={f.field} className={f.wrapCls}>
-                  <label htmlFor={f.id} className={`block text-xs font-medium ${f.labelCls} mb-1.5`}>
-                    {f.label}
-                  </label>
-                  <input
-                    id={f.id}
-                    aria-label={f.label}
-                    type="number"
-                    min={f.min}
-                    max={f.max}
-                    value={effectiveTargets[f.field] || ''}
-                    onChange={(e) => handleUpdateCustomTargetField(f.field, e.target.value)}
-                    className={FIELD_INPUT_CLS}
-                  />
-                </div>
-              ))}
-            </div>
-
-            <div className="flex items-center justify-between px-3.5 py-2 rounded-xl bg-surface-sub/60 text-xs text-muted-foreground tabular-nums">
-              <span>4-4-9 Macro Energy Sum</span>
-              <span className="font-semibold text-foreground">
-                {macroEnergySum.toLocaleString()} kcal
-                {macroEnergySum !== effectiveTargets.calories && (
-                  <span className="text-[var(--neutral-over)] font-normal ml-1.5">
-                    ({macroEnergySum - effectiveTargets.calories > 0 ? '+' : ''}
-                    {macroEnergySum - effectiveTargets.calories} vs target)
-                  </span>
-                )}
-              </span>
-            </div>
-          </div>
-        )}
 
         <div className="rounded-2xl border border-border/50 bg-surface-sub/40 overflow-hidden">
           <button

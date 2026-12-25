@@ -1955,25 +1955,15 @@ describe('Task 9: Route Handlers', () => {
       const data = await res.json();
       expect(data.items[0].microsPer100g).toEqual(mockMicros);
 
-      // Verify prompt includes fiber and all 12 micronutrient keys
+      // The prompt asks for fiber plus a short set of micros only (a long reply makes big plates slow);
+      // whatever micros the model does return are still kept.
       const sentBody = JSON.parse(fetchMock.mock.calls[0][1].body as string);
       const promptText = sentBody.messages[0].content[0].text as string;
-      for (const key of [
-        'fiber',
-        'sodiumMg',
-        'potassiumMg',
-        'calciumMg',
-        'ironMg',
-        'magnesiumMg',
-        'zincMg',
-        'vitaminAMcg',
-        'vitaminCMg',
-        'vitaminDMcg',
-        'vitaminB6Mg',
-        'vitaminB12Mcg',
-        'folateMcg',
-      ]) {
+      for (const key of ['fiber', 'sodiumMg', 'potassiumMg', 'sugarG', 'saturatedFatG', 'cholesterolMg']) {
         expect(promptText).toContain(key);
+      }
+      for (const key of ['vitaminAMcg', 'vitaminCMg', 'folateMcg', 'magnesiumMg']) {
+        expect(promptText).not.toContain(key);
       }
     });
 
@@ -2076,7 +2066,6 @@ describe('Task 9: Route Handlers', () => {
 
       for (const extKey of [
         'sugarG',
-        'addedSugarG',
         'saturatedFatG',
         'cholesterolMg',
         'caffeineMg',

@@ -87,7 +87,7 @@ export default function WeightTrendPage() {
           </section>
 
           <div className="grid grid-cols-2 gap-3">
-            <StatTile label="Weekly rate" value={rate !== null ? fmtSigned(rate, 2) : '—'} unit={`${unit}/wk`} sub="Last 3 weeks of trend" />
+            <StatTile label="Weekly rate" value={rate !== null ? fmtSigned(rate, 2) : '—'} unit={`${unit}/wk`} sub="Last 5 weeks of trend" />
             <StatTile label="Latest weigh-in" value={latest ? toUnit(latest.scaleKg).toFixed(1) : '—'} unit={unit} sub={latest?.date} />
             <StatTile
               label="Range low / high"
