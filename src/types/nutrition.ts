@@ -233,6 +233,8 @@ export interface UserGoals {
   tdeeExcludedDays?: string[];
   /** Days confirmed as complete in a check-in: always counted, even if low. */
   tdeeCompleteDays?: string[];
+  /** Days marked as fasting: a tracked day with 0 kcal, counted in the expenditure estimate. */
+  fastingDays?: string[];
   profile?: UserProfile;
   /** Day of the week check-ins happen: 0 = Sunday … 6 = Saturday. Default Monday (1). */
   checkInWeekday?: number;

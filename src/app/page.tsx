@@ -294,9 +294,11 @@ function MfHomePage() {
   }));
   const weighInDates = new Set(safeWeightLogs.map((w) => w.date));
   const weighInGrid = thirtyDayDots.map((d) => ({ date: d.date, level: (weighInDates.has(d.date) ? 2 : 0) as 0 | 1 | 2 }));
+  const fastingDays = new Set(userGoals?.fastingDays ?? []);
   const foodLogGrid = thirtyDayDots.map((d) => ({
     date: d.date,
-    level: (!d.hasLogs ? 0 : d.intensity === 'partial' ? 1 : 2) as 0 | 1 | 2,
+    // A fasting day counts as tracked.
+    level: (fastingDays.has(d.date) && !d.hasLogs ? 2 : !d.hasLogs ? 0 : d.intensity === 'partial' ? 1 : 2) as 0 | 1 | 2,
   }));
   const weighInsThisWeek = weighInGrid.slice(-7).filter((d) => d.level > 0).length;
   const loggedThisWeek = foodLogGrid.slice(-7).filter((d) => d.level > 0).length;
@@ -398,10 +400,10 @@ function MfHomePage() {
           <section aria-labelledby="habits-heading" className="space-y-[14.3px]">
             <MfSectionHeader id="habits-heading" title="Habits" />
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-[17px]">
-              <MfMetricCard title="Weigh-In" subtitle="Last 30 Days" value={`${weighInsThisWeek}/7`} unit="this week" onClick={() => openSheet('weight')} ariaLabel="Log weigh-in">
+              <MfMetricCard title="Weigh-In" subtitle="Last 30 Days" value={`${weighInsThisWeek}/7`} unit="this week" href="/habits/weigh-in">
                 <MfHabitGrid days={weighInGrid} color="var(--mf-weigh-in)" label="Weigh-ins over the last 30 days" onSelectDate={(iso) => navigateDate(iso)} />
               </MfMetricCard>
-              <MfMetricCard title="Food Logging" subtitle="Last 30 Days" value={`${loggedThisWeek}/7`} unit="this week" href="/trends">
+              <MfMetricCard title="Food Logging" subtitle="Last 30 Days" value={`${loggedThisWeek}/7`} unit="this week" href="/habits/food-logging">
                 <MfHabitGrid days={foodLogGrid} color="var(--macro-calories)" label="Food logging over the last 30 days" onSelectDate={(iso) => navigateDate(iso)} />
               </MfMetricCard>
             </div>

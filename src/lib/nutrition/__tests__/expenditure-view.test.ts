@@ -28,10 +28,11 @@ describe('expenditure view', () => {
   it('recent changes compare the latest estimate with N days before', () => {
     const pts = days('2026-11-20', Array.from({ length: 31 }, (_, i) => 1900 - i * 2));
     const c = recentChanges(pts);
-    expect(c.map((x) => x.delta)).toEqual([-6, -14, -28, -60]);
+    expect(c.map((x) => x.delta)).toEqual([-6, -14, -28, -60, null]);
+    expect(c[1].series).toHaveLength(8);
     expect(c[0].direction).toBe('down');
     const steady = recentChanges(days('2026-12-01', [1841, 1842, 1841, 1840]));
-    expect(steady[0]).toEqual({ days: 3, delta: -1, direction: 'none' });
+    expect(steady[0]).toMatchObject({ days: 3, delta: -1, direction: 'none' });
     expect(steady[1].delta).toBeNull();
   });
 
