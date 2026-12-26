@@ -51,30 +51,38 @@ export function likelyBand(points: ExpPoint[], lookback = 14, floor = 25): BandP
   });
 }
 
-export interface RecentChange { days: number; delta: number | null; direction: 'up' | 'down' | 'none' }
+export interface RecentChange {
+  days: number;
+  delta: number | null;
+  direction: 'up' | 'down' | 'none';
+  /** The daily values across the span, for a small chart. */
+  series: number[];
+}
 
-/** Change in the latest estimate versus `days` days before it (on the full daily series). */
-export function recentChanges(points: ExpPoint[], spans = [3, 7, 14, 30], threshold = 5): RecentChange[] {
-  if (points.length === 0) return spans.map((days) => ({ days, delta: null, direction: 'none' }));
+/** Change in the latest value versus `days` days before it (on the full daily series). */
+export function recentChanges(points: ExpPoint[], spans = [3, 7, 14, 30, 90], threshold = 5, decimals = 0): RecentChange[] {
+  if (points.length === 0) return spans.map((days) => ({ days, delta: null, direction: 'none', series: [] }));
   const last = points[points.length - 1];
   const lastN = dayNum(last.date);
+  const f = 10 ** decimals;
   return spans.map((days) => {
     const target = lastN - days;
     let base: ExpPoint | null = null;
     for (const p of points) if (dayNum(p.date) <= target) base = p;
-    if (!base) return { days, delta: null, direction: 'none' };
-    const delta = Math.round(last.value - base.value);
-    return { days, delta, direction: Math.abs(delta) < threshold ? 'none' : delta > 0 ? 'up' : 'down' };
+    if (!base) return { days, delta: null, direction: 'none', series: [] };
+    const delta = Math.round((last.value - base.value) * f) / f;
+    const series = points.filter((p) => dayNum(p.date) >= target).map((p) => p.value);
+    return { days, delta, direction: Math.abs(delta) < threshold ? 'none' : delta > 0 ? 'up' : 'down', series };
   });
 }
 
 /** Y-axis bounds: tight around the data, or a wider view that keeps small moves in proportion. */
-export function axisBounds(band: BandPoint[], fit: boolean): [number, number] {
+export function axisBounds(band: BandPoint[], fit: boolean, minHalf = 150): [number, number] {
   if (band.length === 0) return [0, 1];
   const lo = Math.min(...band.map((b) => b.low));
   const hi = Math.max(...band.map((b) => b.high));
   if (fit) return [lo, hi];
   const mid = (lo + hi) / 2;
-  const half = Math.max((hi - lo) / 2, 150, mid * 0.08);
+  const half = Math.max((hi - lo) / 2, minHalf, minHalf === 150 ? mid * 0.08 : 0);
   return [mid - half, mid + half];
 }

@@ -1,9 +1,10 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { ArrowDownRight, ArrowRight, ArrowUpRight, ChevronDown, FoldVertical, UnfoldVertical } from 'lucide-react';
+import { ChevronDown, Database, FoldVertical, Scale, UnfoldVertical } from 'lucide-react';
 import { AppShell } from '@/components/shell/app-shell';
-import { EXP_BAND, EXP_LINE, ExpenditureChart } from '@/components/insights/expenditure-chart';
+import { EXP_BAND, EXP_LINE, TrendChart } from '@/components/insights/expenditure-chart';
+import { ChangesCard, DataSources, InfoCards, MonthlyHistory } from '@/components/insights/trend-sections';
 import {
   InsightsHeader,
   RangeTabs,
@@ -17,7 +18,7 @@ import {
 import { localeTag } from '@/lib/i18n/locale';
 import { triggerHaptic } from '@/lib/motion';
 import { groupSeries, likelyBand, recentChanges, type Grouping } from '@/lib/nutrition/expenditure-view';
-import { fillDaily } from '@/lib/nutrition/daily-fill';
+import { HOLD_MIN_FOOD_DAYS, expenditureDaily, withDayChange } from '@/lib/nutrition/trend-history';
 
 const GROUPINGS: Array<{ key: Grouping; label: string }> = [
   { key: 'D', label: 'Day' },
@@ -39,15 +40,24 @@ function dateRangeLabel(from: string, to: string): string {
 }
 
 export default function ExpenditurePage() {
-  const { loaded, today, adaptive, dailyIntake } = useInsightsData();
+  const { loaded, today, adaptive, dailyIntake, goals } = useInsightsData();
   const [range, setRange] = useState<RangeKey>('1W');
   const [grouping, setGrouping] = useState<Grouping>('D');
   const [fit, setFit] = useState(false);
-  // One point per day (the estimate itself is only worked out on weigh-in days).
-  const daily = useMemo(
-    () => fillDaily(adaptive.tdeeSeries.map((p) => ({ date: p.date, value: p.observedTdee })), today),
-    [adaptive.tdeeSeries, today],
+  // One point per day. Days without enough fresh data (7-day rule) hold yesterday's value.
+  const dailyHold = useMemo(
+    () => expenditureDaily(
+      adaptive.tdeeSeries.map((p) => ({ date: p.date, value: p.observedTdee })),
+      [...dailyIntake.filter((p) => p.value > 0).map((p) => p.date), ...(goals.fastingDays ?? [])],
+      adaptive.weightSeries.map((p) => p.date),
+      today,
+    ),
+    [adaptive.tdeeSeries, adaptive.weightSeries, dailyIntake, goals.fastingDays, today],
   );
+  const daily = useMemo(() => dailyHold.map((p) => ({ date: p.date, value: p.value })), [dailyHold]);
+  const holdingByDate = useMemo(() => new Map(dailyHold.map((p) => [p.date, p.holding])), [dailyHold]);
+  const history = useMemo(() => withDayChange(dailyHold), [dailyHold]);
+  const latest = dailyHold.at(-1);
   // Ranges end on the latest day with an estimate, so a gap in logging never leaves the chart empty;
   // the date line above the chart says which days are shown.
   const lastDate = daily.length ? daily[daily.length - 1].date : today;
@@ -56,9 +66,13 @@ export default function ExpenditurePage() {
   // The band is worked out on the daily series, then cut to the range and grouped.
   const inRange = useMemo(() => daily.filter((p) => p.date >= from && p.date <= end), [daily, from, end]);
   const chartPoints = useMemo(() => {
-    if (grouping === 'D') return likelyBand(daily).filter((p) => p.date >= from && p.date <= end);
+    if (grouping === 'D') {
+      return likelyBand(daily)
+        .filter((p) => p.date >= from && p.date <= end)
+        .map((p) => ({ ...p, holding: holdingByDate.get(p.date) ?? false }));
+    }
     return likelyBand(groupSeries(inRange, grouping), 4);
-  }, [daily, inRange, grouping, from, end]);
+  }, [daily, inRange, grouping, from, end, holdingByDate]);
   const changes = useMemo(() => recentChanges(daily), [daily]);
 
   const intake = useMemo(() => dailyIntake.filter((p) => p.date >= from && p.date <= end && p.value > 0), [dailyIntake, from, end]);
@@ -118,7 +132,7 @@ export default function ExpenditurePage() {
             )}
 
             <div className="mt-4 pl-0">
-              {loaded && <ExpenditureChart points={chartPoints} fit={fit} grouping={grouping} />}
+              {loaded && <TrendChart points={chartPoints} fit={fit} grouping={grouping} />}
             </div>
 
             <div className="px-4 mt-4 flex items-center gap-2">
@@ -148,6 +162,10 @@ export default function ExpenditurePage() {
                 <svg width="22" height="12" aria-hidden="true"><line x1="0" x2="22" y1="6" y2="6" stroke={EXP_LINE} strokeWidth="2.5" /><circle cx="11" cy="6" r="4" fill="#1f1f1f" stroke={EXP_LINE} strokeWidth="2" /></svg>
                 Expenditure
               </span>
+              <span className="inline-flex items-center gap-2 text-[0.95rem] text-foreground">
+                <span className="w-3 h-3 border-2" style={{ borderColor: EXP_LINE }} aria-hidden="true" />
+                Holding
+              </span>
             </div>
 
             {calibrating && (
@@ -164,25 +182,26 @@ export default function ExpenditurePage() {
               </section>
             )}
 
-            <section aria-labelledby="exp-changes" className="space-y-3">
-              <h2 id="exp-changes" className="mf-section-title text-foreground text-[1.5rem]">Recent Changes</h2>
-              <div className="mf-card divide-y divide-[#2c2c2c]">
-                {changes.map((c) => (
-                  <div key={c.days} className="px-5 py-3.5 grid grid-cols-[1fr_auto_auto] items-center gap-4">
-                    <span className="text-[1rem] text-muted-foreground">{`${c.days}-day`}</span>
-                    <span className="text-[1rem] text-foreground tabular-nums text-right">
-                      {c.delta === null ? '—' : `${c.delta > 0 ? '+' : c.delta < 0 ? '−' : ''}${Math.abs(c.delta)} kcal`}
-                    </span>
-                    <span className="inline-flex items-center gap-1.5 text-[0.95rem] text-muted-foreground w-[112px]">
-                      {c.direction === 'up' ? <ArrowUpRight className="w-4 h-4 text-[var(--mf-weigh-in,#5cba85)]" aria-hidden="true" />
-                        : c.direction === 'down' ? <ArrowDownRight className="w-4 h-4 text-[#e2607f]" aria-hidden="true" />
-                        : <ArrowRight className="w-4 h-4" style={{ color: EXP_LINE }} aria-hidden="true" />}
-                      {c.delta === null ? 'Not enough data' : c.direction === 'up' ? 'Up' : c.direction === 'down' ? 'Down' : 'No change'}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </section>
+            <h2 className="mf-section-title text-foreground text-[1.5rem]">Insights &amp; Data</h2>
+            <ChangesCard title="Recent Changes" rows={changes} unit="kcal" color={EXP_LINE} />
+
+            <InfoCards
+              items={[
+                {
+                  value: latest ? String(Math.round(latest.value)) : '—',
+                  unit: 'kcal',
+                  title: 'Current Expenditure',
+                  text: 'How many calories your body burns per day right now, worked out from your food log and weight trend.',
+                },
+                {
+                  value: latest?.holding ? 'Holding' : 'Updating',
+                  title: 'Status',
+                  text: latest?.holding
+                    ? `Paused at its last value until there's enough fresh data: at least ${HOLD_MIN_FOOD_DAYS} days of food logged and 1 weigh-in within 7 days.`
+                    : 'Your recent food log and weigh-ins are enough to keep the estimate moving day by day.',
+                },
+              ]}
+            />
 
             <div className="grid grid-cols-2 gap-3">
               <StatTile label="Avg eaten" value={avgIntake !== null ? fmtInt(avgIntake) : '—'} unit="kcal" sub={`${intake.length} logged days`} />
@@ -211,6 +230,15 @@ export default function ExpenditurePage() {
                 The likely range shows how much the estimate has been moving over the last two weeks: a narrow band means it has settled.
               </p>
             </section>
+
+            <DataSources
+              links={[
+                { href: '/habits/food-logging', title: 'Food Logging', sub: 'Days logged, fasting and incomplete days', icon: <Database className="w-5 h-5" /> },
+                { href: '/habits/weigh-in', title: 'Weigh-Ins', sub: 'Scale weight and body fat', icon: <Scale className="w-5 h-5" /> },
+              ]}
+            />
+
+            <MonthlyHistory items={history} unit="kcal" color={EXP_LINE} />
           </div>
         </div>
       </div>

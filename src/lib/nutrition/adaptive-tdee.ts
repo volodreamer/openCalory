@@ -194,6 +194,12 @@ export function computeAdaptiveTdee(input: {
       qualifyingFood.push({ day: dayNumMap.get(date)!, kcal });
     }
   }
+  // Fasting days are real 0 kcal days, so they count even with nothing logged.
+  for (const date of goals?.fastingDays ?? []) {
+    if (excluded.has(date) || (dayKcal.get(date) ?? 0) > 0) continue;
+    const n = parseIsoDay(date);
+    if (n !== null) qualifyingFood.push({ day: n, kcal: 0 });
+  }
   qualifyingFood.sort((a, b) => a.day - b.day);
   const foodDayNums = qualifyingFood.map((f) => f.day);
 
